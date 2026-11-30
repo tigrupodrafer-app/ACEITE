@@ -13,6 +13,8 @@ function sicMirror(order) {
   const snapshot = order.order_snapshot;
   const p = snapshot?.pedidoCompleto;
   const items = snapshot?.itens;
+  // V2 public projection must remain unavailable until the atomic signing gates are deployed.
+  if(snapshot?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined)return null;
   if (!p || !Array.isArray(items) || !items.length || items.length > 200 ||
       snapshot.validacao?.valido !== true ||
       String(p.numero) !== String(order.sic_order_number) ||
@@ -62,7 +64,7 @@ exports.handler = async (event) => {
     const rows = await supabaseFetch('/rest/v1/aceite_tokens?token_hash=eq.' + hash +
       '&select=order_id,level,expires_at,used_at,revoked_at&limit=1');
     const item = rows?.[0];
-    if (!item || item.used_at || item.revoked_at || new Date(item.expires_at).getTime() <= Date.now()) {
+    if (!item || item.used_at || item.revoked_at || !Number.isFinite(Date.parse(item.expires_at)) || Date.parse(item.expires_at) <= Date.now()) {
       return respond(404, { error: 'Link inválido ou expirado' });
     }
     const orders = await supabaseFetch('/rest/v1/aceite_orders?id=eq.' + encodeURIComponent(item.order_id) +
