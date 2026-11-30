@@ -67,9 +67,9 @@ function PrintedOrder({order,items,isV2}){
    <div className="grid md:grid-cols-2 gap-2"><LabelValue label="Cliente" value={[c.codigo,c.nome].filter(Boolean).join(' — ')}/><LabelValue label="Fone" value={c.telefone||order.telefoneCliente}/></div>
    <div className="grid md:grid-cols-3 gap-2"><LabelValue label="CNPJ" value={c.cnpj||c.cpf||c.cnpjCpf||order.cnpjCpf}/><LabelValue label="Comprador" value={c.comprador||order.comprador}/><LabelValue label="Email" value={c.email||order.emailCliente}/></div>
    <div className="grid md:grid-cols-4 gap-2"><LabelValue label="Endereço" value={[c.endereco||order.endereco,c.numeroEndereco].filter(Boolean).join(', ')}/><LabelValue label="Cidade" value={c.cidade||order.cidade}/><LabelValue label="Estado" value={c.estado||order.estado}/><LabelValue label="Bairro / CEP" value={[c.bairro||order.bairro,c.cep||order.cep].filter(Boolean).join(' / ')}/></div>
-   <div className="grid md:grid-cols-2 gap-2"><LabelValue label="Forma cobrança" value={order.formaCobranca||order.formaPagamento}/><LabelValue label={paymentKnown?"Cond. Pagto":"Cód. condição cadastral"} value={paymentKnown?payment:order.codigoCondicaoPagamentoCadastral}/></div>
+   <div className="grid md:grid-cols-2 gap-2"><LabelValue label="Forma cobrança" value={isV2?(order.tipoCobranca||order.formaCobranca||order.formaPagamento):(order.formaCobranca||order.formaPagamento)}/><LabelValue label={paymentKnown?"Cond. Pagto":"Cód. condição cadastral"} value={paymentKnown?payment:order.codigoCondicaoPagamentoCadastral}/></div>
    <LabelValue label="Local de Entrega" value={isV2?(typeof order.localEntrega==='string'?order.localEntrega:typeof order.enderecoEntrega==='string'?order.enderecoEntrega:'Consultar resolução de entrega SIC V2'):(order.localEntrega||order.enderecoEntrega)}/>
-   <LabelValue label="Obs" value={isV2?(typeof order.observacoes==='string'?order.observacoes:'Consultar observações internas SIC V2'):(order.observacoes||order.obs)}/>
+   <LabelValue label="Obs" value={isV2?(typeof order.observacoes==='string'?order.observacoes:(order.observacoes?.texto||'Sem texto retornado — conferir observações')):(order.observacoes||order.obs)}/>
   </div>
   <div className="p-2 pt-5 sm:pt-20 min-h-[220px] sm:min-h-[360px] print:pt-4 print:min-h-0"><ItemTable items={items} isV2={isV2}/></div>
   <div className="border-t-2 border-black px-2 py-2 grid grid-cols-2 md:grid-cols-6 gap-1 text-[12px] sm:text-sm">
@@ -78,12 +78,13 @@ function PrintedOrder({order,items,isV2}){
    <span><b>Frete:</b> {brl(totals.frete??order.frete)}</span>
    <span><b>Itens:</b> {brl(totals.subtotal)}</span>
    <span><b>Desconto:</b> {brl(totals.desconto)}</span>
+   {isV2&&items.every(item=>Number.isFinite(Number(item.acrescimo))&&item.acrescimo!=null)&&<span><b>Acréscimos dos itens:</b> {brl(items.reduce((sum,item)=>sum+Number(item.acrescimo),0))}</span>}
    <span><b>Total Venda:</b> {brl(isV2?totals.totalEfetivo:totals.total)}</span>
   </div>
   {isV2&&<section className="border-t border-black p-2 text-sm break-inside-avoid" aria-label="Parcelas de cobrança SIC">
    <h4 className="font-semibold">Parcelas de cobrança SIC</h4>
    {Array.isArray(order.cobranca?.parcelas)&&order.cobranca.parcelas.length>0?<div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
-    {order.cobranca.parcelas.map((parcela,i)=><div key={i}><b>Parcela {i+1}:</b> R$ {brl(parcela.VALOR)}</div>)}
+    {order.cobranca.parcelas.map((parcela,i)=><div key={i}><b>Parcela {i+1}:</b> R$ {brl(parcela.VALOR)}<div>Vencimento: {parcela.VENC||"—"}</div><div>{parcela.TIPO_COBRANCA||"—"}</div></div>)}
    </div>:<p>Parcelas não informadas.</p>}
    <p className="mt-2 font-semibold">Total efetivo do pedido: R$ {brl(totals.totalEfetivo)}</p>
   </section>}
