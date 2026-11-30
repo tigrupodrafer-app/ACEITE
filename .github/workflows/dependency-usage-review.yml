@@ -1,0 +1,26 @@
+name: Dependency usage review
+on:
+  push:
+    branches: ['work/integracao-api-v2-20261127']
+    paths: ['.github/workflows/dependency-usage-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Locate dependency references
+        run: |
+          git grep -n -E "react-quill|quill|from ['\"]zod|require\(['\"]zod|@hookform/resolvers/zod|@remix-run/router|react-router" -- src netlify scripts tests || true
+          npm explain zod
+          npm explain quill
+          npm explain @remix-run/router
+      - name: Current production audit
+        run: npm audit --omit=dev --json > audit.json || true
+      - name: Summarize remaining advisories
+        run: node -e 'const a=require("./audit.json"); if(!a.vulnerabilities) process.exit(1); for(const [n,v] of Object.entries(a.vulnerabilities)) console.log(n,v.severity,JSON.stringify(v.fixAvailable))'
