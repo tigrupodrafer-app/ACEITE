@@ -21,6 +21,13 @@ async function findExisting(company, number) {
     '&sic_order_number=eq.' + number + '&select=id,order_number,status&limit=1');
   return rows?.[0] || null;
 }
+async function resumeV2(existing, query, actorId) {
+  if(existing.status !== 'rascunho') throw invalid('Pedido já registrado e não editável.',409);
+  const rows=await supabaseFetch(ORDERS+'?id=eq.'+existing.id+'&status=eq.rascunho&created_by=eq.'+actorId+'&select=id,order_snapshot,details&limit=1');
+  const o=rows?.[0];
+  if(!o||o.details?.draftOnly!==true||o.order_snapshot?.sourceRequestId!==query.id||o.order_snapshot?.validacao?.financeiroV2!==true) throw invalid('Rascunho de outra consulta. Atualização V2 ainda em homologação.',409);
+  return respond(200,{draftId:o.id,status:'rascunho',created:false,refreshed:false,message:'Rascunho V2 recuperado para a mesma consulta.'});
+}
 exports.handler = async (event) => {
   try {
     onlyMethod(event, 'POST');
@@ -74,7 +81,7 @@ exports.handler = async (event) => {
     // V2 remains private until all link issuance and activation paths enforce its policy.
     const existing = await findExisting(company, orderNumber);
     if (existing) {
-      if (isV2) throw invalid('Já existe registro para este pedido. Atualização V2 ainda em homologação.', 409);
+      if (isV2) return await resumeV2(existing,query,authUser.id);
       if (existing.status !== 'rascunho') return respond(200, {
         draftId: existing.id, status: existing.status, created: false,
         message: 'Pedido já registrado. O espelho não foi alterado.',
@@ -115,7 +122,7 @@ exports.handler = async (event) => {
     } catch (error) {
       // A concurrent request might already have created the draft; DB UNIQUE prevents duplicates.
       const concurrent = await findExisting(company, orderNumber);
-      if (concurrent && isV2) throw invalid('Já existe registro para este pedido.', 409);
+      if (concurrent && isV2) return await resumeV2(concurrent,query,authUser.id);
       if (concurrent) return respond(200, {
         draftId: concurrent.id, status: concurrent.status, created: false,
         message: 'Rascunho já existente. Não foi criado outro registro.',
