@@ -1,0 +1,19 @@
+'use strict';
+const {validateV2}=require('./sic-v2-validation.cjs');
+// Candidate projection only. Not an authorization or public endpoint.
+function projectV2(snapshot,orderNumber,confirmedAddress){
+ validateV2(snapshot,orderNumber);
+ const p=snapshot.pedidoCompleto;
+ const scalar=v=>typeof v==='string'||typeof v==='number'?String(v).slice(0,250):null;
+ const money=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null;
+ if(typeof confirmedAddress!=='string'||!confirmedAddress.trim()||confirmedAddress.length>1000)throw Error('Endereco confirmado ausente');
+ return {
+ company:{name:scalar(p.nomeEmpresa||p.razaoSocialEmpresa),phone:scalar(p.telefoneEmpresa)},
+ order:{number:scalar(p.numero),saleType:scalar(p.tipoVenda),date:scalar(p.dataPedido),deliveryDate:scalar(p.dataEntrega),payment:scalar(p.tipoCobranca),deliveryAddress:confirmedAddress,notes:typeof p.observacoes?.texto==='string'?p.observacoes.texto:null},
+ client:{name:scalar(p.cliente?.nome),city:scalar(p.cliente?.cidade),state:scalar(p.cliente?.uf||p.cliente?.estado)},
+ items:snapshot.itens.map(x=>({code:scalar(x.codigoProdutoComercial),description:scalar(x.descricao),unit:scalar(x.unidade),quantity:money(x.quantidade),pieces:money(x.quantidadePecas),weightKg:money(x.pesoLiquidoKg),unitPrice:money(x.valorUnitario),unitPricePiece:money(x.valorUnitarioPeca),total:money(x.valorTotalEfetivo)})),
+ totals:{subtotal:money(p.valores.subtotal),discount:money(p.valores.desconto),total:money(p.valores.totalEfetivo)},
+ installments:p.cobranca.parcelas.map(x=>({number:scalar(x.PARCELA),dueDate:scalar(x.VENC),payment:scalar(x.TIPO_COBRANCA),amount:money(x.VALOR)}))
+ };
+}
+module.exports={projectV2};
