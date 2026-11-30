@@ -16,3 +16,10 @@ for(const [name,mutate] of [
  ['valor ausente',d=>delete d.itens[0].valorTotalEfetivo],
  ['itens duplicados',d=>{d.itens.push({...d.itens[0]});d.pedidoCompleto.itens.push({...d.itens[0]});d.pedidoCompleto.valores.total=d.pedidoCompleto.valores.totalEfetivo=1102.82;d.pedidoCompleto.cobranca.parcelas[0].VALOR=1102.82;}]
 ])test('V2 rejeita '+name,()=>{const d=fixture();mutate(d);assert.throws(()=>validateV2(d,350980),{statusCode:422});});
+
+for(const [name,mutate] of [
+ ['identidade ausente',d=>{delete d.itens[0].item;delete d.pedidoCompleto.itens[0].item;}],
+ ['formato hexadecimal',d=>{d.itens[0].valorTotalEfetivo='0x227';}],
+ ['parcelas negativas compensadas',d=>{d.pedidoCompleto.cobranca.parcelas=[{VALOR:-1},{VALOR:552.41}];}],
+ ['parcela nula',d=>{d.pedidoCompleto.cobranca.parcelas=[null];}]
+])test('V2 rejeita '+name,()=>{const d=fixture();mutate(d);assert.throws(()=>validateV2(d,350980),{statusCode:422});});
