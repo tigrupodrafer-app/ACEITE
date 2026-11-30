@@ -59,17 +59,16 @@ test('vendedor ve texto original com alerta de homologacao',async()=>{
  assert.equal(body.sections.length,11);
  assert.equal(body.finalDocumentApproved,false);
 });
-test('interface do vendedor tem espelho, termo e acao de verificar',()=>{
- const c=fs.readFileSync(path.join(__dirname,'../src/components/VendorWorkflow.jsx'),'utf8');
+test('interface comercial tem espelho, entrega, link e impressao assinada',()=>{
+ const c=fs.readFileSync(path.join(__dirname,'../src/components/VendorWorkflowSimplificado.jsx'),'utf8');
  assert.match(c,/Espelho de impressão do pedido SIC/);
- assert.match(c,/Termo de aceite integral/);
- assert.match(c,/Verificar aceite/);
  assert.match(c,/Qtde. KG/);
  assert.match(c,/Qtde. PC/);
+ assert.match(c,/confirm-delivery-address/);
+ assert.match(c,/Gerar link do cliente/);
  assert.match(c,/WhatsApp/);
- assert.match(c,/código de impressão não foi retornado pelo SIC/);
- assert.match(c,/código interno é exibido apenas como referência técnica/);
- assert.match(c,/A divergência do ERP foi registrada e sua investigação foi encerrada/);
+ assert.match(c,/Verificar assinatura/);
+ assert.match(c,/Imprimir aceite assinado \(PDF\)/);
  assert.doesNotMatch(c,/FormalApproval|ApprovalDossier|aceite_demo_flows/);
 });
 after(()=>{
