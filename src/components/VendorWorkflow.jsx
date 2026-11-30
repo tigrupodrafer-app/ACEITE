@@ -229,6 +229,13 @@ export default function VendorWorkflow(){
   const timer=window.setInterval(()=>void poll(),3000);
   return()=>{active=false;window.clearInterval(timer);};
  },[request?.requestId,request?.status]);
+ const downloadV2Review=async()=>{
+  if(pdfBusy||request?.status!=='completed'||!request?.requestId||order?.validacao?.financeiroV2!==true)return;
+  setPdfBusy(true);setPdfError('');
+  try{await apiDownloadPdf('/.netlify/functions/sic-v2-review','DRAFER-homologacao-'+order.pedidoCompleto.numero+'.pdf',request.requestId);}
+  catch(e){setPdfError(e.message||'Falha no download da homologação.');}
+  finally{setPdfBusy(false);}
+ };
  const closeError=()=>{setLoadingPhase(null);setLoadingError('');setRequest(null);querySequence.current++;};
  const preparePdf=async()=>{
   if(!request?.requestId||request.status!=='completed') {setPdfError('Consulte novamente o pedido SIC para gerar a minuta.');return;}
@@ -342,7 +349,11 @@ export default function VendorWorkflow(){
   </div>
   {order&&<>
    <div id="drafer-print-document" className="print:block">
-   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>
+   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>{order.validacao?.financeiroV2===true&&<div className="print:hidden border rounded p-3 mt-3">
+ <p className="text-sm">Homologação V2 — documento interno, sem autorização de assinatura.</p>
+ <button type="button" disabled={pdfBusy||request?.status!=='completed'} onClick={downloadV2Review} className="border rounded px-4 py-2 mt-2 disabled:opacity-50">{pdfBusy?'Processando...':'Baixar minuta de homologação V2'}</button>
+ {pdfError&&<p role="alert" className="text-red-700 text-sm">{pdfError}</p>}
+ </div>}
    {!totalsForPrint(items).weightComplete&&<p role="status" className="print:hidden bg-amber-50 border border-amber-200 rounded p-3 text-sm text-amber-900">Há itens sem unidade de peso homologada. O total em KG não inclui produtos contabilizados apenas em unidades; confira o relatório SIC antes da emissão.</p>}
    <div className="print:hidden bg-white border rounded p-4 space-y-3">
     <h3 className="font-bold">Conferência antes de gerar aceite</h3>
