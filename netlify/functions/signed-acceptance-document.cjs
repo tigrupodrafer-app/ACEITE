@@ -3,6 +3,7 @@
 // GET downloads only a stored PDF whose SHA256 matches the database record.
 const {createHash}=require('node:crypto');
 const {jsPDF}=require('jspdf');
+const {projectV2}=require('./_lib/public-mirror-v2.cjs');
 const legal=require('../../src/lib/legalTermRevised.json');
 const {respond,requireStaff,supabaseFetch,getSecretConfig,handleError}=require('./_lib/backend.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,11 +29,19 @@ function buildPdf(order,a,signature){
     order.order_snapshot?.validacao?.valido!==true||
     String(p.numero)!==String(order.sic_order_number)||
     Number(p.empresa)!==Number(order.sic_company_id))throw invalid('Espelho SIC invalido');
+ const isV2=order.order_snapshot?.validacao?.financeiroV2!==undefined||p.enderecoEntregaResolucao!==undefined;
+ // V2 evidence must be bound atomically at signing; do not infer it from mutable data.
+ let mirror=null;
+ if(isV2){
+  const evidence=order.details?.signedV2Evidence;
+  if(!evidence||evidence.acceptanceId!==a.id||evidence.snapshotSha256!==sha(Buffer.from(JSON.stringify(order.order_snapshot))))throw invalid('Evidencia V2 nao vinculada ao aceite');
+  mirror=projectV2(order.order_snapshot,order.sic_order_number,evidence.deliveryAddress);
+ }
  const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});
  const width=pdf.internal.pageSize.getWidth(),height=pdf.internal.pageSize.getHeight();
  let y=20;const margin=16;
  const clean=v=>String(v??'Não informado').normalize('NFC')
-  .replace(/[\x00-\x1f]/g,' ').slice(0,800);
+  .replace(/[\x00-\x1f]/g,' ');
  const add=(value,bold=false)=>{
   pdf.setFont('helvetica',bold?'bold':'normal');pdf.setFontSize(bold?11:9);
   for(const line of pdf.splitTextToSize(clean(value),width-2*margin)){
@@ -46,19 +55,23 @@ function buildPdf(order,a,signature){
  add('Documento do cliente: '+(p.cliente?.cnpj||p.cliente?.cpf||p.cliente?.cnpjCpf));
  add('Emissão: '+p.dataPedido+' | Entrega prevista: '+p.dataEntrega);
  add('Vendedor: '+(p.vendedor||p.codigoVendedor));
- add('Condição de pagamento: '+(p.condicaoPagamento||p.condicoesPagamento||p.codigoCondicaoPagamentoCadastral));
- add('Local de entrega: '+(p.localEntrega||p.enderecoEntrega));
+ add('Condição de pagamento: '+(mirror?mirror.order.payment:(p.condicaoPagamento||p.condicoesPagamento||p.codigoCondicaoPagamentoCadastral)));
+ add('Local de entrega: '+(mirror?mirror.order.deliveryAddress:(p.localEntrega||p.enderecoEntrega)));
  add('Itens do pedido',true);
  for(const [i,item] of items.entries()){
   add((i+1)+'. '+item.descricao);
   add('Código: '+(item.codigoProdutoImpressao??item.codigoImpressao??item.codigoProdutoComercial)+
    ' | Unidade: '+item.unidade+' | Quantidade: '+item.quantidade+
    ' | Peças: '+item.quantidadePecas+' | Peso KG: '+(item.pesoLiquidoKg??item.pesoBrutoKg)+
-   ' | Unitário: '+item.valorUnitario+' | Total: '+item.valorTotal);
+   ' | Unitário: '+item.valorUnitario+' | Total: '+(mirror?mirror.items[i].total:item.valorTotal));
  }
  add('Subtotal: '+p.valores?.subtotal+' | Desconto: '+p.valores?.desconto+
   ' | Frete: '+(p.valores?.frete??p.frete)+' | Total: '+p.valores?.total,true);
- add('Observações: '+(p.observacoes||p.obs));
+ if(mirror){
+  for(const installment of mirror.installments)add('Parcela '+installment.number+' | Vencimento: '+installment.dueDate+' | '+installment.payment+' | Valor: '+installment.amount);
+  add('Observações: '+(mirror.order.notes||'Sem observações registradas'));
+  add('SHA-256 do espelho: '+order.details.signedV2Evidence.snapshotSha256);
+ }else add('Observações: '+(p.observacoes||p.obs));
  add(legal.title+' - versão '+legal.version,true);
  for(const [i,section] of legal.sections.entries()){
   add((i+1)+'. '+section[0],true);
