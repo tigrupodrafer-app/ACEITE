@@ -80,6 +80,13 @@ function PrintedOrder({order,items,isV2}){
    <span><b>Desconto:</b> {brl(totals.desconto)}</span>
    <span><b>Total Venda:</b> {brl(isV2?totals.totalEfetivo:totals.total)}</span>
   </div>
+  {isV2&&<section className="border-t border-black p-2 text-sm break-inside-avoid" aria-label="Parcelas de cobrança SIC">
+   <h4 className="font-semibold">Parcelas de cobrança SIC</h4>
+   {Array.isArray(order.cobranca?.parcelas)&&order.cobranca.parcelas.length>0?<div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
+    {order.cobranca.parcelas.map((parcela,i)=><div key={i}><b>Parcela {i+1}:</b> R$ {brl(parcela.VALOR)}</div>)}
+   </div>:<p>Parcelas não informadas.</p>}
+   <p className="mt-2 font-semibold">Total efetivo do pedido: R$ {brl(totals.totalEfetivo)}</p>
+  </section>}
   <div className="border-t border-black px-2 py-2 text-sm">Não executamos serviços, apenas venda de mercadorias. De Acordo: Data____/____/______ RG____________ Ass.:_________________</div>
  </article>;
 }
