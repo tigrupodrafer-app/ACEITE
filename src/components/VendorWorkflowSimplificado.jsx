@@ -353,6 +353,14 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  })()}
  <p className="text-xs">Conteúdo informativo do SIC; não altera o termo jurídico nem autoriza assinatura.</p>
  </section>
+ <section className="border rounded p-2 mb-3">
+ <strong>PCP — conferência interna</strong>
+ {(()=>{const pcp=order.pedidoCompleto.pcp;
+ const entries=pcp&&typeof pcp==='object'&&!Array.isArray(pcp)?Object.entries(pcp).filter(([,v])=>typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||(typeof v==='string'&&v.trim())):[];
+ return entries.length?<dl className="space-y-1">{entries.map(([k,v])=><div key={k}><dt className="font-medium">{k}</dt><dd className="whitespace-pre-wrap break-words">{typeof v==='boolean'?(v?'Sim':'Não'):String(v)}</dd></div>)}</dl>:<p>Detalhes PCP não informados para exibição.</p>;
+ })()}
+ <p className="text-xs">Dados informativos. Não representam liberação de produção ou autorização de assinatura.</p>
+ </section>
  <strong>Validação SIC V2 — pendências</strong>
  {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC. Assinatura ainda bloqueada para homologação.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
  </div>
