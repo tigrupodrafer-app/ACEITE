@@ -3,7 +3,13 @@
 // Executar: node --test tests/espelhoMerge.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mergePedidoEspelho } = require('../server-patches/espelhoMerge.js');
+const fs = require('node:fs');
+const Module = require('node:module');
+const filename = require.resolve('../server-patches/espelhoMerge.js');
+const legacy = new Module(filename, module);
+legacy.filename = filename;
+legacy._compile(fs.readFileSync(filename, 'utf8'), filename);
+const { mergePedidoEspelho } = legacy.exports;
 const pedido = () => ({
   numero: 352488, empresa: 1,
   cliente: { codigo: 1177, nome: 'CLIENTE EXEMPLO' },
