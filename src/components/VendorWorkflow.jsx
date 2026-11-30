@@ -351,6 +351,10 @@ export default function VendorWorkflow(){
    <div id="drafer-print-document" className="print:block">
    <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>{order.validacao?.financeiroV2===true&&<div className="print:hidden border rounded p-3 mt-3">
  <p className="text-sm">Homologação V2 — documento interno, sem autorização de assinatura.</p>
+ <div className="mt-2 text-sm" role="status">
+ <strong>Validação SIC V2 — pendências</strong>
+ {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC. Assinatura ainda bloqueada para homologação.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
+ </div>
  <button type="button" disabled={pdfBusy||request?.status!=='completed'} onClick={downloadV2Review} className="border rounded px-4 py-2 mt-2 disabled:opacity-50">{pdfBusy?'Processando...':'Baixar minuta de homologação V2'}</button>
  {pdfError&&<p role="alert" className="text-red-700 text-sm">{pdfError}</p>}
  </div>}
