@@ -39,7 +39,8 @@ exports.handler=async(event)=>{
       '&select=id,status,origin,sic_order_number,sic_company_id,order_snapshot,details&limit=1');
     const order=orders?.[0];
     const snap=order?.order_snapshot,p=snap?.pedidoCompleto;
-    if(!order||order.status!=='aguardando_aceite_pedido'||order.origin!=='SIC_SUPRASYS'||
+    if(snap?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
+  if(!order||order.status!=='aguardando_aceite_pedido'||order.origin!=='SIC_SUPRASYS'||
        order.details?.legalDocumentApproved!==true||order.details?.eligibilityApproved!==true||
        order.details?.mirrorComplete!==true||snap?.validacao?.valido!==true||
        String(p?.numero)!==String(order.sic_order_number)||
