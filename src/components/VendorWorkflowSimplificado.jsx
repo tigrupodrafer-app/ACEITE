@@ -345,6 +345,14 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  <p>Locais candidatos: {Number.isSafeInteger(order.pedidoCompleto.enderecoEntregaResolucao?.quantidadeCandidatos)&&order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos>=0?order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos:'Não informado'}</p>
  <p className="text-xs">Informação de consulta. A confirmação definitiva depende da validação do servidor.</p>
  </section>
+ <section className="border rounded p-2 mb-3">
+ <strong>Observações SIC — uso interno</strong>
+ {(()=>{const obs=order.pedidoCompleto.observacoes;
+ const entries=typeof obs==='string'?[['Observação',obs]]:obs&&typeof obs==='object'&&!Array.isArray(obs)?Object.entries(obs).filter(([,v])=>typeof v==='string'&&v.trim()):Array.isArray(obs)?obs.filter(v=>typeof v==='string'&&v.trim()).map((v,i)=>['Observação '+(i+1),v]):[];
+ return entries.some(([,v])=>v.trim())?<dl className="space-y-2">{entries.filter(([,v])=>v.trim()).map(([k,v],i)=><div key={i}><dt className="font-medium">{k}</dt><dd className="whitespace-pre-wrap break-words">{v}</dd></div>)}</dl>:<p>Sem observações textuais disponíveis para exibição.</p>;
+ })()}
+ <p className="text-xs">Conteúdo informativo do SIC; não altera o termo jurídico nem autoriza assinatura.</p>
+ </section>
  <strong>Validação SIC V2 — pendências</strong>
  {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC. Assinatura ainda bloqueada para homologação.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
  </div>
