@@ -71,6 +71,7 @@ test('link homologado usa RPC de emissao atomica',async()=>{
   calls.push(url);
   if(url.includes('aceite_orders'))return [order];
   if(url.includes('aceite_legal_versions'))return [{id}];
+  if(url.includes('aceite_tokens?'))return [];
   if(url.includes('rpc/aceite_emitir_token_atomico'))return {issued:true};
   throw Error('Unexpected '+url);
  });
