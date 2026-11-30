@@ -115,6 +115,8 @@ export default function VendorWorkflow(){
  const [review,setReview]=useState(null);
  const [customerLink,setCustomerLink]=useState('');
  const [linkBusy,setLinkBusy]=useState(false);
+ const [obsReviewedRequest,setObsReviewedRequest]=useState(null);
+ const [v2ReviewResult,setV2ReviewResult]=useState(null);
  const [linkError,setLinkError]=useState('');
  const [evidence,setEvidence]=useState(null);
  const [signedPdf,setSignedPdf]=useState(null);
@@ -230,6 +232,17 @@ export default function VendorWorkflow(){
   const timer=window.setInterval(()=>void poll(),3000);
   return()=>{active=false;window.clearInterval(timer);};
  },[request?.requestId,request?.status]);
+ const recordV2Review=async()=>{
+  if(linkBusy||!deliverySelection||!request?.requestId||obsReviewedRequest!==request.requestId)return;
+  setLinkBusy(true);setLinkError('');setV2ReviewResult(null);
+  try{
+   const prepared=await apiPost('/.netlify/functions/acceptance-draft',{requestId:request.requestId});
+   if(!prepared.draftId||prepared.status!=='rascunho')throw Error('Rascunho V2 indisponível.');
+   await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:prepared.draftId,confirmed:true,selection:deliverySelection});
+   await apiPost('/.netlify/functions/confirm-sic-observations',{orderId:prepared.draftId,confirmed:true});
+   setV2ReviewResult({requestId:request.requestId,orderId:prepared.draftId});
+  }catch(e){setLinkError(e.message||'Falha na conferência V2.');}finally{setLinkBusy(false);}
+ };
  const downloadV2Review=async()=>{
   if(pdfBusy||request?.status!=='completed'||!request?.requestId||order?.validacao?.financeiroV2!==true)return;
   setPdfBusy(true);setPdfError('');
@@ -357,7 +370,7 @@ export default function VendorWorkflow(){
  <strong>Resolução do endereço no SIC</strong>
  <p>Status: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.status==='string'?order.pedidoCompleto.enderecoEntregaResolucao.status:'Não informado'}</p>
  <p>Fonte: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.fonte==='string'?order.pedidoCompleto.enderecoEntregaResolucao.fonte:'Não informada'}</p>
- <p>Locais candidatos: {Number.isSafeInteger(order.pedidoCompleto.enderecoEntregaResolucao?.quantidadeCandidatos)&&order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos>=0?order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos:'Não informado'}</p>
+ <p>Locais candidatos: {Array.isArray(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos)?order.pedidoCompleto.enderecoEntregaResolucao.candidatos.length:'Não informado'}</p>
  <p className="text-xs">Informação de consulta. A confirmação definitiva depende da validação do servidor.</p>
  </section>
  <section className="border rounded p-2 mb-3">
@@ -426,10 +439,15 @@ export default function VendorWorkflow(){
         : order?.enderecoCadastralEntrega;return [x?.endereco,x?.numero,x?.bairro,x?.cidade,x?.uf,x?.cep].filter(Boolean).join(', ');})())}. A validação definitiva ocorrerá no servidor.</p>}
       <p>Se o local de entrega não estiver confirmado, a ativação permanecerá bloqueada até a homologação do registro auditável.</p>
      </div>
-     <button type="button" disabled={linkBusy||!deliverySelection||!(status?.orderId||draft?.draftId)||status?.state==='assinado'} onClick={activateAcceptance} className="border rounded px-4 py-2 disabled:opacity-50">Conferi o pedido SIC — solicitar habilitação</button>
+     {order.validacao?.financeiroV2===true&&<div className="border rounded p-3 space-y-2">
+      <label className="flex gap-2 items-start"><input type="checkbox" disabled={linkBusy} checked={!!request?.requestId&&obsReviewedRequest===request.requestId} onChange={e=>setObsReviewedRequest(e.target.checked?request.requestId:null)}/>Conferi as observações retornadas pelo SIC, inclusive eventual ausência de texto.</label>
+      <button type="button" disabled={linkBusy||!deliverySelection||!request?.requestId||obsReviewedRequest!==request.requestId} onClick={recordV2Review} className="border rounded px-4 py-2 disabled:opacity-50">Registrar conferência interna V2</button>
+      {v2ReviewResult?.requestId===request?.requestId&&v2ReviewResult&&<p role="status">Conferências registradas. Assinatura ainda bloqueada.</p>}
+     </div>}
+     <button type="button" disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!(status?.orderId||draft?.draftId)||status?.state==='assinado'} onClick={activateAcceptance} className="border rounded px-4 py-2 disabled:opacity-50">Conferi o pedido SIC — solicitar habilitação</button>
      <p className="text-sm text-amber-900">O servidor só emitirá o link após validar o espelho integral, a elegibilidade e a versão jurídica homologada. Nenhuma aprovação individual por pedido é exigida.</p>
      <div className="flex flex-wrap gap-2">
-      <button type="button" disabled={linkBusy||!status?.orderId||status?.state==='assinado'} onClick={issueLink} className="bg-slate-900 text-white disabled:bg-slate-300 disabled:text-slate-600 rounded px-4 py-2 inline-flex gap-2 items-center"><FileText className="w-4 h-4"/>Gerar link do cliente</button>
+      <button type="button" disabled={linkBusy||order.validacao?.financeiroV2===true||!status?.orderId||status?.state==='assinado'} onClick={issueLink} className="bg-slate-900 text-white disabled:bg-slate-300 disabled:text-slate-600 rounded px-4 py-2 inline-flex gap-2 items-center"><FileText className="w-4 h-4"/>Gerar link do cliente</button>
       <button type="button" disabled={!customerLink} onClick={()=>navigator.clipboard.writeText(customerLink).catch(()=>setLinkError('Não foi possível copiar o link.'))} className="border rounded px-4 py-2 inline-flex gap-2 items-center disabled:opacity-50"><Copy className="w-4 h-4"/>Copiar link</button>
       <button type="button" disabled={!customerLink} onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent('Confira e assine seu pedido DRAFER: '+customerLink),'_blank','noopener,noreferrer')} className="border rounded px-4 py-2 inline-flex gap-2 items-center disabled:opacity-50"><MessageCircle className="w-4 h-4"/>WhatsApp</button>
       <button type="button" disabled={linkBusy||!status?.orderId} onClick={verifyEvidence} className="border rounded px-4 py-2 inline-flex gap-2 items-center disabled:opacity-50"><ShieldCheck className="w-4 h-4"/>Conferir assinatura</button>
