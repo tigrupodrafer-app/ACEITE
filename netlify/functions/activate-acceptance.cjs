@@ -32,6 +32,7 @@ exports.handler=async event=>{
   const o=rows?.[0],s=o?.order_snapshot,p=s?.pedidoCompleto,items=s?.itens;
   // Ausencia de confirmacao explicita nunca e compensada por texto de endereco.
   // A confirmacao autenticada e auditavel sera validada na RPC antes da liberacao.
+  if(s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
   if(!o||o.origin!=='SIC_SUPRASYS'||o.status!=='rascunho'||o.details?.draftOnly!==true||
     !p||!Array.isArray(items)||!items.length||items.length>200||
     String(p.numero)!==String(o.sic_order_number)||
