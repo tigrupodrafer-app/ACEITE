@@ -12,7 +12,7 @@ const payload = {
   id: reqId, order_number: 352488, finished_at: new Date().toISOString(),
   result: {
     pedidoCompleto: { numero: 352488, empresa: 1, liberado: 'S', cliente: { nome: 'Cliente Exemplo' },
-      valores: { total: 240.05 } },
+      valores: { subtotal: 240.05, desconto: 0, total: 240.05 } },
     itens: [{ item: 2, descricao: 'Corte galvanizado', codigoProdutoInterno: 1379,
       codigoProdutoComercial: 2506, valorTotal: 240.05, quantidade: 16.555 }],
     validacao: { valido: true, somaItens: 240.05 },
@@ -35,6 +35,7 @@ function mockFetch({ existing = [], record = payload } = {}) {
       inserted = JSON.parse(opts.body);
       return response([{ id: '22222222-2222-4222-8222-222222222222' }], 201);
     }
+    if (path.includes('/rest/v1/rpc/aceite_atualizar_rascunho_sic')) return response({updated:false});
     if (path.includes('/rest/v1/aceite_orders')) return response(existing);
     throw new Error('Unexpected endpoint: ' + path);
   };
