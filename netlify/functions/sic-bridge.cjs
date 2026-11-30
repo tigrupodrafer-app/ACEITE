@@ -11,7 +11,7 @@ function authorize(event) {
   const configured = process.env.SIC_BRIDGE_TOKEN;
   const supplied = event.headers?.['x-sic-bridge-token'] || event.headers?.['X-Sic-Bridge-Token'];
   if (!configured || configured.length < 32) throw err('Bridge not configured', 503);
-  if (typeof supplied !== 'string' || supplied.length !== configured.length ||
+  if (typeof supplied !== 'string' || Buffer.byteLength(supplied) !== Buffer.byteLength(configured) ||
       !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(configured))) {
     // Short SHA-256 fingerprints of a 256-bit randomly generated secret are
     // safe to compare in restricted Function logs. Never log either token.
@@ -65,11 +65,12 @@ exports.handler = async (event) => {
       return respond(200, { requestId: null });
     }
     if (event.httpMethod !== 'POST') throw err('Method not allowed', 405);
-    if ((event.body || '').length > 128 * 1024) throw err('Resposta muito grande', 413);
+    if (Buffer.byteLength(event.body || '', 'utf8') > 128 * 1024) throw err('Resposta muito grande', 413);
     let input;
     try { input = JSON.parse(event.body || '{}'); } catch { throw err('JSON inválido', 400); }
-    if (!/^[0-9a-f-]{36}$/.test(input.requestId || '') ||
-        !/^[0-9a-f]{64}$/.test(input.lease || '')) throw err('Resposta inválida', 400);
+    if (!input || typeof input.requestId !== 'string' || typeof input.lease !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(input.requestId) ||
+        !/^[0-9a-f]{64}$/.test(input.lease)) throw err('Resposta inválida', 400);
 
     const leaseHash = digest(input.lease);
     const pending = await supabaseFetch(BASE + '?id=eq.' + input.requestId +
