@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'work/aceite-integridade-espelho-20261119'
+      - 'work/integracao-api-v2-20261127'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,5 +24,7 @@ jobs:
           node --test scripts/test-public-order-security.cjs
           node --test scripts/test-document-integrity-audit.cjs
           node --test scripts/test-final-workflow-mocks.cjs
+      - name: Testes de regressao completos
+        run: node --test tests/*.test.cjs
       - name: Compilacao do frontend
         run: npm run build
