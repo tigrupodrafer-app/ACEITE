@@ -66,7 +66,7 @@ function sha256(value) {
 }
 
 function handleError(error) {
-  const statusCode = [400, 401, 403, 404, 405, 409, 422, 429, 503].includes(error.statusCode)
+  const statusCode = [400, 401, 403, 404, 405, 409, 413, 422, 429, 503].includes(error.statusCode)
     ? error.statusCode : 500;
   return respond(statusCode, { error: statusCode >= 500 ? 'Serviço temporariamente indisponível' : error.message });
 }
