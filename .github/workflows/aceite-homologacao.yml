@@ -28,3 +28,9 @@ jobs:
         run: node --test tests/*.test.cjs
       - name: Compilacao do frontend
         run: npm run build
+      - name: Auditoria de dependencias de producao
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - name: Auditoria completa de dependencias
+        run: npm audit --audit-level=high
+        continue-on-error: true
