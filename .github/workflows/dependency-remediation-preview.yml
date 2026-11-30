@@ -1,0 +1,41 @@
+name: Dependency remediation preview
+on:
+  push:
+    branches: ['work/integracao-api-v2-20261127']
+    paths: ['.github/workflows/dependency-remediation-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Compatible security updates in isolated runner
+        run: npm audit fix --ignore-scripts --no-fund || test $? -eq 1
+      - name: Review dependency changes
+        run: |
+          git diff --stat
+          git diff -- package.json
+          npm ls jspdf zod react-quill --depth=0
+      - name: Regression
+        run: |
+          node --test scripts/test-acceptance-consent.cjs scripts/test-public-order-security.cjs scripts/test-document-integrity-audit.cjs scripts/test-final-workflow-mocks.cjs
+          node --test tests/*.test.cjs
+          npm run build
+      - name: Remaining vulnerabilities
+        if: always()
+        run: npm audit --json > audit-after.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-remediation-preview
+          path: |
+            package.json
+            package-lock.json
+            audit-after.json
