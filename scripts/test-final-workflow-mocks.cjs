@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
+const {createHash,randomBytes}=require('node:crypto');
 const backend=path.resolve(__dirname,'../netlify/functions/_lib/backend.cjs');
 const id='11111111-1111-4111-8111-111111111111';
 function handler(name,db){
@@ -33,10 +34,11 @@ test('ativacao rejeita espelho incompleto sem mutar banco',async()=>{
 });
 test('ativacao usa RPC atomica e nao PATCH direto',async()=>{
  const urls=[];
- const order={id,status:'rascunho',origin:'SIC_SUPRASYS',details:{draftOnly:true},sic_order_number:352488,sic_company_id:1,order_snapshot:{pedidoCompleto:{numero:352488,empresa:1,liberado:'S',cliente:{nome:'Cliente Teste'},nomeEmpresa:'Drafer',tipoVenda:'Venda',localEntrega:'Endereco',valores:{total:100}},itens:[{descricao:'Produto',valorTotal:100}],validacao:{valido:true,somaItens:100}}};
+ const order={id,status:'rascunho',origin:'SIC_SUPRASYS',details:{draftOnly:true},sic_order_number:352488,sic_company_id:1,order_snapshot:{pedidoCompleto:{numero:352488,empresa:1,liberado:'S',cliente:{nome:'Cliente Teste'},nomeEmpresa:'Drafer',tipoVenda:'Venda',localEntrega:'Endereco',valores:{subtotal:100,total:100}},itens:[{descricao:'Produto',valorTotal:100}],validacao:{valido:true,somaItens:100}}};
  const h=handler('activate-acceptance',async(url,opts)=>{
   urls.push(url);
   if(url.includes('aceite_orders'))return [order];
+  if(url.includes('aceite_audit_events'))return [{actor_id:id,metadata:{manualReview:true,sourceRequestId:'',snapshotSha256:createHash('sha256').update(JSON.stringify(order.order_snapshot)).digest('hex'),snapshotRevision:1,deliveryAddress:'Endereco',deliverySelection:{origem:'ARQCAD'},selectedAddress:'Endereco',companyId:1,orderNumber:352488}}];
   if(url.includes('aceite_legal_versions'))return [{id}];
   if(url.includes('rpc/aceite_ativar_pedido_atomico'))return {activated:true};
   throw Error('Unexpected '+url);
@@ -44,7 +46,7 @@ test('ativacao usa RPC atomica e nao PATCH direto',async()=>{
  const r=await h(post({orderId:id,confirmed:true}));
  assert.equal(r.statusCode,200,r.body);
  assert.equal(urls.filter(x=>x.includes('/rpc/')).length,1);
- assert.equal(urls.some(x=>x.includes('aceite_audit_events')),false);
+ assert.equal(urls.some(x=>x.includes('aceite_audit_events')),true);
 });
 test('link nao e emitido sem homologacao juridica',async()=>{
  let writes=0;
@@ -72,7 +74,9 @@ test('link homologado usa RPC de emissao atomica',async()=>{
   if(url.includes('rpc/aceite_emitir_token_atomico'))return {issued:true};
   throw Error('Unexpected '+url);
  });
- const r=await h(post({orderId:id}));
+ const previous=process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY;
+ process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY=randomBytes(32).toString('base64');
+ let r;try{r=await h(post({orderId:id}));}finally{if(previous===undefined)delete process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY;else process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY=previous;}
  assert.equal(r.statusCode,201,r.body);
  assert.match(JSON.parse(r.body).relativeUrl,/^\/AssinarAceite\?token=[a-f0-9]{64}$/);
  assert.equal(calls.filter(x=>x.includes('/rpc/')).length,1);
