@@ -81,10 +81,12 @@ test('rejects unauthenticated users', async () => {
   const result = await handler(ev('POST', { draftId: orderId }, false));
   assert.equal(result.statusCode, 401);
 });
-test('vendor cannot create review documents', async () => {
-  setup({ role: 'vendedor' });
+test('vendor can create preliminary PDF without signing authority', async () => {
+  const state = setup({ role: 'vendedor' });
   const result = await handler(ev());
-  assert.equal(result.statusCode, 403);
+  assert.equal(result.statusCode, 201, result.body);
+  assert.equal(JSON.parse(result.body).signingEnabled, false);
+  assert.equal(state.tokens, 0);
 });
 test('rejected if order is no longer draft', async () => {
   const s = setup({ status: 'em_fabricacao' });
@@ -105,9 +107,9 @@ test('creates immutable draft PDF with hash and no signing tokens', async () => 
   assert.equal(state.tokens, 0);
   assert.equal(JSON.parse(result.body).signingEnabled, false);
 });
-test('appointed approver may read own company PDF but never generate or modify it', async () => {
+test('active supervisor can download and generate preliminary PDF without company grant', async () => {
   const hash = createHash('sha256').update('PDF').digest('hex');
-  const state=setup({ role:'aprovador', grants:['comercial'], existing:[{
+  const state = setup({ role:'aprovador', grants:[], existing:[{
     id:'33333333-3333-4333-8333-333333333333',version:1,file_sha256:hash,
     storage_path:'reviews/'+orderId+'/v1-11111111-1111-4111-8111-111111111111.pdf',
     created_at:'2026-11-17T10:00:00Z',
@@ -117,12 +119,17 @@ test('appointed approver may read own company PDF but never generate or modify i
   const downloaded=await handler(get);
   assert.equal(downloaded.statusCode,200);
   assert.equal(Buffer.from(downloaded.body,'base64').toString(),'PDF');
-  const noWrite=await handler(ev());
-  assert.equal(noWrite.statusCode,403);
+  const reused=await handler(ev());
+  assert.equal(reused.statusCode,200);
   assert.equal(state.stored,null);
+  const fresh=setup({role:'aprovador'});
+  const created=await handler(ev());
+  assert.equal(created.statusCode,201,created.body);
+  assert.equal(JSON.parse(created.body).signingEnabled,false);
+  assert.equal(fresh.tokens,0);
 });
-test('unappointed approver cannot download another company document', async () => {
-  setup({role:'aprovador',grants:[]});
+test('unauthorized role cannot download a preliminary document', async () => {
+  setup({role:'cliente'});
   const get=ev('GET');get.queryStringParameters.download='1';
   const out=await handler(get);
   assert.equal(out.statusCode,403);
