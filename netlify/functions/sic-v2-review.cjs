@@ -6,7 +6,7 @@ const { validateV2 } = require('./_lib/sic-v2-validation.cjs');
 const invalid = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 function formatBRL(v) {
   const n = Number(v);
-  return v != null && Number.isFinite(n) ? n.toLocaleString('pt-BR', {
+  return (typeof v === 'number' || typeof v === 'string') && String(v).trim() !== '' && Number.isFinite(n) ? n.toLocaleString('pt-BR', {
     style: 'currency', currency: 'BRL',
   }) : 'Nao informado';
 }
@@ -16,7 +16,7 @@ function clean(value) {
     .replace(/[\r\n\t\u0000-\u001f]/g, ' ').slice(0, 400);
 }
 function display(value) {
-  if (value === null || value === undefined || String(value).trim() === '') return 'Nao informado';
+  if ((typeof value !== 'string' && typeof value !== 'number') || String(value).trim() === '') return 'Nao informado';
   return clean(value);
 }
 function quantity(value) {
@@ -83,7 +83,17 @@ function pdfForReview(order, version) {
   p('Local de entrega: ' + display(pedido.localEntrega || pedido.enderecoEntrega));
   p('Condicao de pagamento: ' + display(pedido.condicaoPagamento || pedido.condicoesPagamento || pedido.codigoCondicaoPagamentoCadastral));
   p('Forma de cobranca: ' + display(pedido.formaCobranca || pedido.formaPagamento));
-  p('Observacoes: ' + display(pedido.observacoes || pedido.obs));
+  p('Observacoes SIC (uso interno):');
+  const obs = pedido.observacoes;
+  if (typeof obs === 'string') p(display(obs));
+  else if (obs && typeof obs === 'object') {
+    const entries = Object.entries(obs).filter(([,v])=>typeof v==='string'&&v.trim());
+    if (!entries.length) p('Sem observacoes textuais informadas.');
+    for (const [k,v] of entries) p(k + ': ' + v);
+  } else p('Nao informadas.');
+  p('Resolucao de entrega: ' + display(pedido.enderecoEntregaResolucao?.status));
+  p('Pendencias SIC (assinatura bloqueada):');
+  for (const item of validacao.pendencias) p(typeof item==='string'?item:display(item?.mensagem ?? item?.codigo));
   p('Codigo do cliente: ' + clean(pedido.cliente?.codigo));
   p('Data do pedido: ' + dateBR(pedido.dataPedido));
   p('Previsao de entrega: ' + dateBR(pedido.dataEntrega));
@@ -138,7 +148,7 @@ exports.handler = async event => {
   const {authUser} = await requireStaff(event, {allowedRoles:['admin','vendedor','aprovador']});
   if ((event.body || '').length > 512) throw invalid('Requisicao invalida');
   let input; try { input = JSON.parse(event.body || '{}'); } catch { throw invalid('JSON invalido'); }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input?.requestId || '')) throw invalid('Consulta invalida');
+  if (typeof input?.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input?.requestId || '')) throw invalid('Consulta invalida');
   const rows = await supabaseFetch('/rest/v1/aceite_sic_requests?id=eq.'+input.requestId+'&requested_by=eq.'+authUser.id+'&status=eq.completed&select=order_number,finished_at,result&limit=1');
   const q = rows?.[0];
   const age = Date.now()-Date.parse(q?.finished_at);
