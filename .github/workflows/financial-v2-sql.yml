@@ -1,0 +1,26 @@
+name: Financial V2 SQL tests
+on:
+  push:
+    branches: ['work/integracao-api-v2-20261127']
+    paths: ['.github/workflows/financial-v2-sql.yml','docs/proposta-validador-financeiro-v2.sql','tests/financial-v2.sql']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: local-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/proposta-validador-financeiro-v2.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/financial-v2.sql
