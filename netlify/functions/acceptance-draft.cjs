@@ -28,14 +28,14 @@ exports.handler = async (event) => {
     if ((event.body || '').length > 512) throw invalid('Requisição inválida', 400);
     let input;
     try { input = JSON.parse(event.body || '{}'); } catch { throw invalid('JSON inválido', 400); }
-    if (!uuid.test(input.requestId || '')) throw invalid('Consulta SIC inválida', 400);
+    if (typeof input?.requestId !== 'string' || !uuid.test(input.requestId)) throw invalid('Consulta SIC inválida', 400);
 
     // The browser submits ONLY the request ID. The trusted backend fetches the snapshot.
     const queries = await supabaseFetch(REQUESTS +
       '?id=eq.' + input.requestId + '&requested_by=eq.' + authUser.id +
       '&status=eq.completed&select=id,order_number,finished_at,result&limit=1');
     const query = queries?.[0];
-    if (!query?.result || !query.finished_at ||
+    if (!query?.result || !query.finished_at || !Number.isFinite(Date.parse(query.finished_at)) ||
         Date.now() - new Date(query.finished_at).getTime() > 30 * 60 * 1000 ||
         Date.now() < new Date(query.finished_at).getTime() - 60 * 1000) {
       throw invalid('Consulta expirada ou indisponível. Consulte o SIC novamente.', 409);
@@ -72,9 +72,9 @@ exports.handler = async (event) => {
     }
     // No assumption about SITU/FATURADO or approval to manufacture.
     // V2 remains private until all link issuance and activation paths enforce its policy.
-    if (isV2) throw invalid('Espelho V2 em homologação. Registro de termo ainda não liberado.', 409);
     const existing = await findExisting(company, orderNumber);
     if (existing) {
+      if (isV2) throw invalid('Já existe registro para este pedido. Atualização V2 ainda em homologação.', 409);
       if (existing.status !== 'rascunho') return respond(200, {
         draftId: existing.id, status: existing.status, created: false,
         message: 'Pedido já registrado. O espelho não foi alterado.',
@@ -104,6 +104,7 @@ exports.handler = async (event) => {
           ? num(itens[0].quantidade) : null,
         draftOnly: true, eligibilityApproved: false, legalDocumentApproved: false,
         source: 'SIC_SUPRASYS',
+        ...(isV2 ? { financialV2: true, acceptanceEnabled: false } : {}),
       },
     };
     let rows;
@@ -114,6 +115,7 @@ exports.handler = async (event) => {
     } catch (error) {
       // A concurrent request might already have created the draft; DB UNIQUE prevents duplicates.
       const concurrent = await findExisting(company, orderNumber);
+      if (concurrent && isV2) throw invalid('Já existe registro para este pedido.', 409);
       if (concurrent) return respond(200, {
         draftId: concurrent.id, status: concurrent.status, created: false,
         message: 'Rascunho já existente. Não foi criado outro registro.',
