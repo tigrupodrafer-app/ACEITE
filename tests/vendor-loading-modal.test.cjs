@@ -29,16 +29,18 @@ test('modal acompanha todo o ciclo SIC incluindo erro e timeout',()=>{
  assert.match(code,/pollingBusy\.current/);
 });
 
-test('termo apresenta spinner e falha em vez de desaparecer silenciosamente',()=>{
- const code=read('src/components/VendorWorkflow.jsx');
- assert.match(code,/termLoading/);
- assert.match(code,/termError/);
- assert.match(code,/Carregando cláusulas e anexos/);
+test('geracao do link apresenta progresso e erro visivel',()=>{
+ const code=read('src/components/VendorWorkflowSimplificado.jsx');
+ assert.match(code,/setLinkBusy\(true\);setLinkError\(''\)/);
+ assert.match(code,/catch\(e\)\{setLinkError\(e.message\);\}/);
+ assert.match(code,/linkBusy\?'Processando\.\.\.':'Gerar link do cliente'/);
+ assert.match(code,/linkError&&<p role="alert"/);
 });
-
-test('nenhum botao de emitir documento ou WhatsApp fica liberado sem termo final',()=>{
- const code=read('src/components/VendorWorkflow.jsx');
- assert.match(code,/<button type="button" disabled className="bg-slate-300/);
- assert.match(code,/<button type="button" disabled className="border rounded px-4 py-2/);
+test('envio exige link ativo e impressao exige assinatura integra',()=>{
+ const code=read('src/components/VendorWorkflowSimplificado.jsx');
+ assert.match(code,/disabled=\{linkBusy\|\|!deliverySelection\|\|!status\} onClick=\{createAcceptance\}/);
+ assert.match(code,/customerLink&&status\?\.state==='link_ativo'&&Date\.parse\(status\.latestLink\?\.expiresAt\)>Date\.now\(\)/);
+ assert.match(code,/disabled=\{!whatsappNumber\(phone\)\}/);
+ assert.match(code,/disabled=\{linkBusy\|\|!evidence\?\.signed\|\|!evidence\?\.signatureIntegrity\} onClick=\{printSigned\}/);
  assert.doesNotMatch(code,/signOrderByToken|aceite_tokens\?.*insert/);
 });
