@@ -17,6 +17,7 @@ exports.handler=async(event)=>{
   const rows=await supabaseFetch('/rest/v1/aceite_orders?id=eq.'+body.orderId+
     '&select=id,origin,status,order_snapshot,details,sic_order_number,sic_company_id&limit=1');
   const o=rows?.[0],s=o?.order_snapshot,p=s?.pedidoCompleto;
+  if(s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
   if(!o||o.origin!=='SIC_SUPRASYS'||o.status!=='aguardando_aceite_pedido'||
     o.details?.draftOnly===true||o.details?.legalDocumentApproved!==true||
     o.details?.eligibilityApproved!==true||o.details?.mirrorComplete!==true||
