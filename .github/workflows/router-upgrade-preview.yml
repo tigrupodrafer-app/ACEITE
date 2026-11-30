@@ -1,0 +1,31 @@
+name: Router upgrade preview
+on:
+  push:
+    branches: ['work/integracao-api-v2-20261127']
+    paths: ['.github/workflows/router-upgrade-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm install react-router-dom@7.18.7 --save-exact --ignore-scripts --no-fund
+      - name: Regression and build
+        run: |
+          node --test scripts/test-acceptance-consent.cjs scripts/test-public-order-security.cjs scripts/test-document-integrity-audit.cjs scripts/test-final-workflow-mocks.cjs
+          node --test tests/*.test.cjs
+          npm run build
+      - name: Audit
+        run: npm audit --omit=dev --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: router-upgrade-preview
+          path: |
+            package.json
+            package-lock.json
