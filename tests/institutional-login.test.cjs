@@ -5,9 +5,11 @@ const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const login=readFileSync(join(__dirname,'../src/pages/Login.jsx'),'utf8');
 const auth=readFileSync(join(__dirname,'../src/lib/AuthContext.jsx'),'utf8');
-test('pilot email accounts are explicit but do not automatically signup',()=>{
-  assert.match(login,/heitor\.lopes@grupodrafer\.com/);
-  assert.match(login,/diretoria@grupodrafer\.com/);
+test('institutional accounts use OTP without automatic signup or fixed pilot addresses',()=>{
+  assert.match(login,/const cleanEmail = normalizeEmail\(email\)/);
+  assert.match(login,/cleanEmail\.endsWith\('@gmail\.com'\)/);
+  assert.match(login,/email:\s*cleanEmail/);
+  assert.doesNotMatch(login,/heitor\.lopes@grupodrafer\.com|diretoria@grupodrafer\.com/);
   assert.match(login,/signInWithOtp/);
   assert.match(login,/shouldCreateUser:\s*false/);
 });
