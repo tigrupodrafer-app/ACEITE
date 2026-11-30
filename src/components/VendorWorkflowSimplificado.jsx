@@ -133,6 +133,8 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [customerLink,setCustomerLink]=useWorkspaceState('customerLink','');
  const [phone,setPhone]=useWorkspaceState('phone','');
  const [linkBusy,setLinkBusy]=useState(false);
+ const [obsReviewedRequest,setObsReviewedRequest]=useState(null);
+ const [v2ReviewResult,setV2ReviewResult]=useState(null);
  const [linkError,setLinkError]=useState('');
  const [evidence,setEvidence]=useWorkspaceState('evidence',null);
  const [signedPdf,setSignedPdf]=useState(null);
@@ -251,6 +253,17 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   const timer=window.setInterval(()=>void poll(),3000);
   return()=>{active=false;window.clearInterval(timer);};
  },[request?.requestId,request?.status]);
+ const recordV2Review=async()=>{
+  if(linkBusy||!deliverySelection||!request?.requestId||obsReviewedRequest!==request.requestId)return;
+  setLinkBusy(true);setLinkError('');setV2ReviewResult(null);
+  try{
+   const prepared=await apiPost('/.netlify/functions/acceptance-draft',{requestId:request.requestId});
+   if(!prepared.draftId||prepared.status!=='rascunho')throw Error('Rascunho V2 indisponível.');
+   await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:prepared.draftId,confirmed:true,selection:deliverySelection});
+   await apiPost('/.netlify/functions/confirm-sic-observations',{orderId:prepared.draftId,confirmed:true});
+   setV2ReviewResult({requestId:request.requestId,orderId:prepared.draftId});
+  }catch(e){setLinkError(e.message||'Falha na conferência V2.');}finally{setLinkBusy(false);}
+ };
  const downloadV2Review=async()=>{
   if(pdfBusy||request?.status!=='completed'||!request?.requestId||order?.validacao?.financeiroV2!==true)return;
   setPdfBusy(true);setPdfError('');
@@ -343,7 +356,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  <strong>Resolução do endereço no SIC</strong>
  <p>Status: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.status==='string'?order.pedidoCompleto.enderecoEntregaResolucao.status:'Não informado'}</p>
  <p>Fonte: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.fonte==='string'?order.pedidoCompleto.enderecoEntregaResolucao.fonte:'Não informada'}</p>
- <p>Locais candidatos: {Number.isSafeInteger(order.pedidoCompleto.enderecoEntregaResolucao?.quantidadeCandidatos)&&order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos>=0?order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos:'Não informado'}</p>
+ <p>Locais candidatos: {Array.isArray(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos)?order.pedidoCompleto.enderecoEntregaResolucao.candidatos.length:'Não informado'}</p>
  <p className="text-xs">Informação de consulta. A confirmação definitiva depende da validação do servidor.</p>
  </section>
  <section className="border rounded p-2 mb-3">
@@ -375,9 +388,14 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
        opcoes={order.enderecosEntrega||order.pedidoCompleto.enderecosEntrega||[]}
        cadastral={order.enderecoCadastralEntrega||order.pedidoCompleto.enderecoCadastralEntrega||null}
        initialSelection={deliverySelection} disabled={linkBusy} onSelectionChange={setDeliverySelection}/>
-     <button disabled={linkBusy||!deliverySelection||!status} onClick={createAcceptance} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">{linkBusy?'Processando...':'Gerar link do cliente'}</button>
+     {order.validacao?.financeiroV2===true&&<div className="border rounded p-3 space-y-2">
+      <label className="flex gap-2 items-start"><input type="checkbox" disabled={linkBusy} checked={!!request?.requestId&&obsReviewedRequest===request.requestId} onChange={e=>setObsReviewedRequest(e.target.checked?request.requestId:null)}/>Conferi as observações retornadas pelo SIC, inclusive eventual ausência de texto.</label>
+      <button type="button" disabled={linkBusy||!deliverySelection||!request?.requestId||obsReviewedRequest!==request.requestId} onClick={recordV2Review} className="border rounded px-4 py-2 disabled:opacity-50">Registrar conferência interna V2</button>
+      {v2ReviewResult?.requestId===request?.requestId&&v2ReviewResult&&<p role="status">Conferências registradas. Assinatura ainda bloqueada.</p>}
+     </div>}
+     <button disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!status} onClick={createAcceptance} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">{linkBusy?'Processando...':'Gerar link do cliente'}</button>
     </>}
-    {status?.state==='pendente'&&status?.orderStatus==='aguardando_aceite_pedido'&&<button disabled={linkBusy} onClick={resumeLink} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">Gerar novo link do cliente</button>}
+    {status?.state==='pendente'&&status?.orderStatus==='aguardando_aceite_pedido'&&<button disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">Gerar novo link do cliente</button>}
     {status?.state==='link_ativo'&&!customerLink&&<p className="text-sm">Já existe um link ativo. Utilize o link enviado anteriormente. Um novo link poderá ser emitido após o vencimento.</p>}
     <p><strong>Status:</strong> {simpleStatus[status?.state]||status?.state||'Consultando...'}</p>
     {customerLink&&status?.state==='link_ativo'&&Date.parse(status.latestLink?.expiresAt)>Date.now()&&<div className="flex flex-wrap gap-2">
