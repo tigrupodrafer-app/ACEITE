@@ -24,7 +24,7 @@ exports.handler=async(event)=>{
     if(typeof event.body!=='string'||event.body.length>MAX_BODY) throw invalid('Requisicao invalida',400);
     let data;
     try{data=JSON.parse(event.body)}catch{throw invalid('JSON invalido',400)}
-    if(typeof data.token!=='string'||!/^[a-fA-F0-9]{64}$/.test(data.token)) throw invalid('Link invalido',404);
+    if(typeof data?.token!=='string'||!/^[a-fA-F0-9]{64}$/.test(data.token)) throw invalid('Link invalido',404);
     if(typeof data.signerName!=='string'||data.signerName.trim().length<5||
        data.signerName.trim().length>160) throw invalid('Nome completo obrigatorio');
     if(!validateConsents(data.consents).valid) throw invalid('As tres declaracoes sao obrigatorias');
@@ -34,7 +34,7 @@ exports.handler=async(event)=>{
       '&select=id,order_id,level,expires_at,used_at,revoked_at&limit=1');
     const token=tokens?.[0];
     if(!token||token.level!==1||token.used_at||token.revoked_at||
-       Date.parse(token.expires_at)<=Date.now()) throw invalid('Link invalido ou expirado',404);
+       !Number.isFinite(Date.parse(token.expires_at))||Date.parse(token.expires_at)<=Date.now()) throw invalid('Link invalido ou expirado',404);
     const orders=await supabaseFetch('/rest/v1/aceite_orders?id=eq.'+token.order_id+
       '&select=id,status,origin,sic_order_number,sic_company_id,order_snapshot,details&limit=1');
     const order=orders?.[0];
