@@ -46,7 +46,7 @@ async function api(req, res, url) {
   try {
     ({ handler } = require(resolve(functionsDir, name + '.cjs')));
   } catch (error) {
-    if (error.code === 'MODULE_NOT_FOUND' && String(error.message).includes(name + '.cjs')) {
+    if (error.code === 'MODULE_NOT_FOUND' && String(error.message).split('\n')[0].includes("'" + resolve(functionsDir, name + '.cjs') + "'")) {
       return send(res, 404, JSON.stringify({ error: 'Not found' }), { 'Content-Type': 'application/json' });
     }
     console.error('[aceite] Function load failed:', name, error.code || error.name);
@@ -99,8 +99,8 @@ async function staticFile(req, res, url) {
 }
 export function createServer() {
   return http.createServer(async (req, res) => {
-    const url = new URL(req.url || '/', 'http://localhost');
     try {
+      const url = new URL(req.url || '/', 'http://localhost');
       if (url.pathname === '/healthz') return send(res, 200, '{"status":"ok"}', { 'Content-Type': 'application/json' });
       if (url.pathname.startsWith(prefix)) return await api(req, res, url);
       return await staticFile(req, res, url);
