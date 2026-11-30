@@ -2,6 +2,7 @@
 // Registro de conferencia de entrega: nao ativa pedido, nao emite link.
 // A ativacao so podera consumir esta evidencia apos validacao atomica na RPC.
 const {createHash}=require('node:crypto');
+const {validateV2}=require('./_lib/sic-v2-validation.cjs');
 const {respond,requireStaff,supabaseFetch,onlyMethod,handleError}=require('./_lib/backend.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid=(message,statusCode=422)=>Object.assign(new Error(message),{statusCode});
@@ -22,6 +23,8 @@ exports.handler=async event=>{
   const p=o.order_snapshot?.pedidoCompleto;
   if(!p||String(p.numero)!==String(o.sic_order_number)||
     Number(p.empresa)!==Number(o.sic_company_id))throw invalid('Espelho SIC inconsistente',409);
+  const isV2=o.order_snapshot?.validacao?.financeiroV2!==undefined||p.enderecoEntregaResolucao!==undefined;
+  if(isV2)validateV2(o.order_snapshot,o.sic_order_number);
   // O navegador envia apenas a referencia. As opcoes DEVEM vir do snapshot
   // confiavel produzido pela ponte SIC, nunca de dados fornecidos pelo cliente.
   const selected=input.selection;
@@ -46,7 +49,7 @@ exports.handler=async event=>{
   // atomica e associacao do endereco ao documento juridico.
   const normalized=[trusted.endereco,trusted.numero,trusted.bairro,trusted.cidade,
     trusted.uf,trusted.cep].map(v=>String(v??'').trim()).filter(Boolean).join(', ');
-  if(!normalized||normalized.length>1000)throw invalid('Endereco de entrega incompleto',409);
+  if((isV2&&(!trusted.endereco||!trusted.cidade||!trusted.uf))||!normalized||normalized.length>1000)throw invalid('Endereco de entrega incompleto',409);
   const address=String(p.localEntrega||p.enderecoEntrega||'').trim();
   if(address.length>1000)throw invalid('Local de entrega ausente no espelho SIC',409);
   const sourceRequestId=o.order_snapshot?.sourceRequestId;
@@ -57,7 +60,8 @@ exports.handler=async event=>{
    selectedAddress:normalized,
    snapshotRevision:o.details?.snapshotRevision??1,
    deliveryAddress:address,companyId:o.sic_company_id,orderNumber:o.sic_order_number,
-   reviewedAt:new Date().toISOString(),manualReview:true,externalERPWrite:false};
+   reviewedAt:new Date().toISOString(),manualReview:true,externalERPWrite:false,
+   ...(isV2?{financialV2:true,acceptanceEnabled:false}:{})};
   await supabaseFetch('/rest/v1/aceite_audit_events',{
    method:'POST',headers:{Prefer:'return=minimal'},
    body:{order_id:o.id,actor_type:'usuario',actor_id:authUser.id,
