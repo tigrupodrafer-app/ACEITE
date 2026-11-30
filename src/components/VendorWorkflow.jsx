@@ -68,8 +68,8 @@ function PrintedOrder({order,items,isV2}){
    <div className="grid md:grid-cols-3 gap-2"><LabelValue label="CNPJ" value={c.cnpj||c.cpf||c.cnpjCpf||order.cnpjCpf}/><LabelValue label="Comprador" value={c.comprador||order.comprador}/><LabelValue label="Email" value={c.email||order.emailCliente}/></div>
    <div className="grid md:grid-cols-4 gap-2"><LabelValue label="Endereço" value={[c.endereco||order.endereco,c.numeroEndereco].filter(Boolean).join(', ')}/><LabelValue label="Cidade" value={c.cidade||order.cidade}/><LabelValue label="Estado" value={c.estado||order.estado}/><LabelValue label="Bairro / CEP" value={[c.bairro||order.bairro,c.cep||order.cep].filter(Boolean).join(' / ')}/></div>
    <div className="grid md:grid-cols-2 gap-2"><LabelValue label="Forma cobrança" value={order.formaCobranca||order.formaPagamento}/><LabelValue label={paymentKnown?"Cond. Pagto":"Cód. condição cadastral"} value={paymentKnown?payment:order.codigoCondicaoPagamentoCadastral}/></div>
-   <LabelValue label="Local de Entrega" value={order.localEntrega||order.enderecoEntrega}/>
-   <LabelValue label="Obs" value={order.observacoes||order.obs}/>
+   <LabelValue label="Local de Entrega" value={isV2?(typeof order.localEntrega==='string'?order.localEntrega:typeof order.enderecoEntrega==='string'?order.enderecoEntrega:'Consultar resolução de entrega SIC V2'):(order.localEntrega||order.enderecoEntrega)}/>
+   <LabelValue label="Obs" value={isV2?(typeof order.observacoes==='string'?order.observacoes:'Consultar observações internas SIC V2'):(order.observacoes||order.obs)}/>
   </div>
   <div className="p-2 pt-5 sm:pt-20 min-h-[220px] sm:min-h-[360px] print:pt-4 print:min-h-0"><ItemTable items={items} isV2={isV2}/></div>
   <div className="border-t-2 border-black px-2 py-2 grid grid-cols-2 md:grid-cols-6 gap-1 text-[12px] sm:text-sm">
@@ -87,7 +87,7 @@ function PrintedOrder({order,items,isV2}){
    </div>:<p>Parcelas não informadas.</p>}
    <p className="mt-2 font-semibold">Total efetivo do pedido: R$ {brl(totals.totalEfetivo)}</p>
   </section>}
-  <div className="border-t border-black px-2 py-2 text-sm">Não executamos serviços, apenas venda de mercadorias. De Acordo: Data____/____/______ RG____________ Ass.:_________________</div>
+  <div className="border-t border-black px-2 py-2 text-sm">{isV2?'HOMOLOGAÇÃO V2 — DOCUMENTO INTERNO — NÃO ASSINAR / NÃO ENVIAR AO CLIENTE':'Não executamos serviços, apenas venda de mercadorias. De Acordo: Data____/____/______ RG____________ Ass.:_________________'}</div>
  </article>;
 }
 function Term(){
