@@ -338,6 +338,13 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
     <div className="mt-3"><PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>{order.validacao?.financeiroV2===true&&<div className="print:hidden border rounded p-3 mt-3">
  <p className="text-sm">Homologação V2 — documento interno, sem autorização de assinatura.</p>
  <div className="mt-2 text-sm" role="status">
+ <section className="border rounded p-2 mb-3">
+ <strong>Resolução do endereço no SIC</strong>
+ <p>Status: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.status==='string'?order.pedidoCompleto.enderecoEntregaResolucao.status:'Não informado'}</p>
+ <p>Fonte: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.fonte==='string'?order.pedidoCompleto.enderecoEntregaResolucao.fonte:'Não informada'}</p>
+ <p>Locais candidatos: {Number.isSafeInteger(order.pedidoCompleto.enderecoEntregaResolucao?.quantidadeCandidatos)&&order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos>=0?order.pedidoCompleto.enderecoEntregaResolucao.quantidadeCandidatos:'Não informado'}</p>
+ <p className="text-xs">Informação de consulta. A confirmação definitiva depende da validação do servidor.</p>
+ </section>
  <strong>Validação SIC V2 — pendências</strong>
  {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC. Assinatura ainda bloqueada para homologação.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
  </div>
