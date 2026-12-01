@@ -64,9 +64,9 @@ begin
   raise exception 'changed revision accepted';
  exception when raise_exception then if sqlerrm<>'Evidencia do token V2 divergente' then raise; end if; end;
  update public.aceite_orders set details=details-'snapshotRevision' where id=oid;
- result:=public.aceite_confirmar_assinatura(tok,'Cliente Teste','signatures/'||oid||'/'||tid||'.png',sig,h,'test',approvals,'test');
+ result:=public.aceite_confirmar_assinatura_com_ip(tok,'Cliente Teste','signatures/'||oid||'/'||tid||'.png',sig,h,'test',approvals,'test','192.0.2.10'::inet);
  aid:=(result->>'acceptance_id')::uuid;
- if aid is null or not exists(select 1 from public.aceite_orders where id=oid and order_snapshot=snapshot
+ if aid is null or not exists(select 1 from public.aceite_acceptances where id=aid and ip='192.0.2.10'::inet) or not exists(select 1 from public.aceite_orders where id=oid and order_snapshot=snapshot
   and details->'signedV2Evidence' @> jsonb_build_object('acceptanceId',aid,'snapshot',snapshot,'deliveryAddress',address))
   or not exists(select 1 from public.aceite_tokens where id=tid and used_at is not null)
  then raise exception 'V2 evidence not bound to acceptance'; end if;

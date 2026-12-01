@@ -1,6 +1,7 @@
 // DRAFER ACEITE: Node 22 adapter for existing Netlify-style handlers.
 // Run with: node server.mjs. Do not expose server-only environment variables to Vite.
 import http from 'node:http';
+import { isIP } from 'node:net';
 import { createRequire } from 'node:module';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
@@ -53,6 +54,11 @@ async function api(req, res, url) {
     return send(res, 503, JSON.stringify({ error: 'Serviço indisponível' }), { 'Content-Type': 'application/json' });
   }
   if (typeof handler !== 'function') return send(res, 503, '{"error":"Serviço indisponível"}', { 'Content-Type': 'application/json' });
+  // Hostinger's managed proxy appends the client address as the final XFF entry.
+  // Opt in only on deployments where that proxy is the sole path to this process.
+  const forwarded = process.env.ACCEPTANCE_TRUST_PROXY === 'hostinger' && req.headers['x-forwarded-for'];
+  const candidate = typeof forwarded === 'string' ? forwarded.split(',').at(-1).trim() : null;
+  const clientIp = candidate && isIP(candidate) ? candidate : null;
   const event = {
     httpMethod: req.method,
     headers: req.headers,
@@ -61,7 +67,7 @@ async function api(req, res, url) {
     queryStringParameters: Object.fromEntries(url.searchParams),
     body: ['GET', 'HEAD'].includes(req.method) ? null : await readBody(req),
     isBase64Encoded: false,
-    requestContext: { identity: null },
+    requestContext: { identity: clientIp ? { sourceIp: clientIp } : null },
   };
   try {
     const result = await handler(event, {});

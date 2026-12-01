@@ -2,6 +2,7 @@
 const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
 // Public acceptance: all business checks are repeated server-side.
 // The transactional RPC is mandatory: no partial acceptance or token reuse.
+const {isIP}=require('node:net');
 const {createHash} = require('node:crypto');
 const legal = require('../../src/lib/legalTermRevised.json');
 const {validateConsents} = require('./_lib/acceptance-consent.cjs');
@@ -71,11 +72,15 @@ exports.handler=async(event)=>{
     const signatureHash=createHash('sha256').update(bytes).digest('hex');
     // The DB function must lock token+order, check every condition again, and atomically
     // mark token used, create acceptance and update order. No direct table writes here.
-    const result=await supabaseFetch('/rest/v1/rpc/aceite_confirmar_assinatura',{
+    const clientIp=event.requestContext?.identity?.sourceIp;
+    const recordIp=isV2 && typeof clientIp==='string' && isIP(clientIp)!==0;
+    const rpc=recordIp?'aceite_confirmar_assinatura_com_ip':'aceite_confirmar_assinatura';
+    const result=await supabaseFetch('/rest/v1/rpc/'+rpc,{
       method:'POST',body:{
         p_token_hash:tokenHash,p_signer_name:data.signerName.trim(),
         p_signature_path:storagePath,p_signature_sha256:signatureHash,
         p_legal_sha256:legalHash,p_legal_version:legal.version,
+        ...(recordIp?{p_ip:clientIp}:{}),
         p_checklist:data.consents,p_user_agent:String(event.headers?.['user-agent']||'').slice(0,500),
       },
     });
