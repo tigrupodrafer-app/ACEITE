@@ -115,12 +115,19 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
   identidadeConferida:true,itensConferem:true,parcelasConferem:true,aptoParaAceite:false,pendencias:[]}};
  const order={id,created_by:id,status:'rascunho',origin:'SIC_SUPRASYS',order_number:'350980',
   sic_order_number:350980,sic_company_id:6,order_snapshot:snapshot,details:{draftOnly:true}};
- let token,uploads=0;
+ let token,acceptance,document,uploads=0;
+ const stored=new Map();
  const upload=t.mock.method(globalThis,'fetch',async (url,options)=>{
-  assert.equal(url,'https://test.example.invalid/storage/v1/object/aceite-privado/signatures/'+id+'/'+id+'.png');
-  assert.equal(options.method,'POST');
-  uploads++;
-  return {ok:true};
+  assert.ok(url.startsWith('https://test.example.invalid/storage/v1/object/aceite-privado/'));
+  if(options.method==='POST'){
+   assert.equal(options.headers['x-upsert'],'false');
+   assert.equal(stored.has(url),false);
+   stored.set(url,Buffer.from(options.body));
+   if(url.includes('/signatures/'))uploads++;
+   return {ok:true};
+  }
+  const bytes=stored.get(url);
+  return bytes?new Response(bytes):new Response(null,{status:404});
  });
  const db=async (url,opts)=>{
   if(url.includes('/aceite_orders?'))return [order];
@@ -144,10 +151,20 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
    return {issued:true};
   }
   if(url.includes('/aceite_tokens?'))return token?[token]:[];
+  if(url.includes('/aceite_acceptances?'))return acceptance?[acceptance]:[];
+  if(url.includes('/aceite_generated_documents?')){
+   if(opts?.method==='POST')document={id,...opts.body};
+   return document?[document]:[];
+  }
   if(url.endsWith('/aceite_confirmar_assinatura')){
    assert.equal(opts.body.p_legal_sha256,legalHash);
    assert.equal(opts.body.p_signature_path,'signatures/'+id+'/'+id+'.png');
    token.used_at=new Date().toISOString();
+   acceptance={id,signer_name:opts.body.p_signer_name,signature_storage_path:opts.body.p_signature_path,
+    signature_sha256:opts.body.p_signature_sha256,legal_text_sha256:legalHash,
+    accepted_at:token.used_at,checklist:opts.body.p_checklist};
+   order.details.signedV2Evidence={acceptanceId:id,snapshot:structuredClone(snapshot),
+    legalSha256:legalHash,deliveryAddress:token.v2_delivery_address,snapshotRevision:'1'};
    return {acceptance_id:id,accepted_at:token.used_at};
   }
   throw Error('Unexpected '+url);
@@ -172,9 +189,20 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
  assert.equal(publicResult.mirror.installments[0].amount,551.41);
  assert.equal(publicResult.mirror.order.deliveryAddress,'Rua Teste, SP');
  assert.equal(publicResult.mirror.pcp,undefined);
- const signature=Buffer.alloc(400);
- Buffer.from([137,80,78,71,13,10,26,10]).copy(signature);
- signature.writeUInt32BE(100,16);signature.writeUInt32BE(40,20);
+ const {crc32,deflateSync}=require('node:zlib');
+ const pngChunk=(type,data)=>{
+  const payload=Buffer.concat([Buffer.from(type),data]);
+  const length=Buffer.alloc(4),checksum=Buffer.alloc(4);
+  length.writeUInt32BE(data.length);checksum.writeUInt32BE(crc32(payload));
+  return Buffer.concat([length,payload,checksum]);
+ };
+ const header=Buffer.alloc(13);
+ header.writeUInt32BE(100);header.writeUInt32BE(40,4);header[8]=8;
+ const pixels=Buffer.alloc(4040);
+ for(let y=0;y<40;y++)pixels.fill(255,y*101+1,(y+1)*101);
+ const signature=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
+  pngChunk('IHDR',header),pngChunk('tEXt',Buffer.from('Comment\0'+'synthetic '.repeat(40))),
+  pngChunk('IDAT',deflateSync(pixels)),pngChunk('IEND',Buffer.alloc(0))]);
  const sign=handler('confirm-acceptance',db);
  const signEvent=post({token:raw,signerName:'Cliente Teste',signature:'data:image/png;base64,'+signature.toString('base64'),
   consents:{conferenciaPedido:true,condicoesFornecimentoGarantia:true,concordanciaAutorizacao:true}});
@@ -187,4 +215,16 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
  assert.equal(signed.statusCode,201,signed.body);
  assert.equal((await sign(signEvent)).statusCode,404);
  assert.equal(upload.mock.callCount(),1);
+
+ const pdf=handler('signed-acceptance-document',db);
+ order.details.signedV2Evidence.snapshot.pedidoCompleto.valores.total=530.10;
+ assert.equal((await pdf(post({orderId:id}))).statusCode,409);
+ order.details.signedV2Evidence.snapshot=structuredClone(snapshot);
+ const rendered=await pdf(post({orderId:id}));
+ assert.equal(rendered.statusCode,201,rendered.body);
+ const downloaded=await pdf({httpMethod:'GET',queryStringParameters:{orderId:id}});
+ assert.equal(downloaded.statusCode,200,downloaded.body);
+ const bytes=Buffer.from(downloaded.body,'base64');
+ assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+ assert.equal(createHash('sha256').update(bytes).digest('hex'),JSON.parse(rendered.body).sha256);
 });
