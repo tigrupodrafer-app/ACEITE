@@ -39,6 +39,8 @@ test('geracao do link apresenta progresso e erro visivel',()=>{
 test('envio exige link ativo e impressao exige assinatura integra',()=>{
  const code=read('src/components/VendorWorkflowSimplificado.jsx');
  assert.match(code,/disabled=\{order\.validacao\?\.financeiroV2===true\|\|linkBusy\|\|!deliverySelection\|\|!status\} onClick=\{createAcceptance\}/);
+ assert.match(code,/disabled=\{!canIssueV2Link\} onClick=\{issueV2Link\}/);
+ assert.doesNotMatch(code,/Registrar conferência interna V2|Gerar ou recuperar link V2/);
  assert.match(code,/customerLink&&status\?\.state==='link_ativo'&&Date\.parse\(status\.latestLink\?\.expiresAt\)>Date\.now\(\)/);
  assert.match(code,/disabled=\{!whatsappNumber\(phone\)\}/);
  assert.match(code,/disabled=\{linkBusy\|\|!evidence\?\.signed\|\|!evidence\?\.signatureIntegrity\} onClick=\{printSigned\}/);

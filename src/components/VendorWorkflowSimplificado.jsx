@@ -89,14 +89,13 @@ function PrintedOrder({order,items,isV2}){
    </div>:<p>Parcelas não informadas.</p>}
    <p className="mt-2 font-semibold">Total efetivo do pedido: R$ {brl(totals.totalEfetivo)}</p>
   </section>}
-  <div className="border-t border-black px-2 py-2 text-sm">{isV2?'HOMOLOGAÇÃO V2 — DOCUMENTO INTERNO — NÃO ASSINAR / NÃO ENVIAR AO CLIENTE':'Não executamos serviços, apenas venda de mercadorias. De Acordo: Data____/____/______ RG____________ Ass.:_________________'}</div>
+  <div className="border-t border-black px-2 py-2 text-sm">{isV2?'Espelho de conferência do SIC':'Não executamos serviços, apenas venda de mercadorias. De Acordo: Data____/____/______ RG____________ Ass.:_________________'}</div>
  </article>;
 }
 function Term(){
  const [expanded,setExpanded]=useState([]);
  return <section className="bg-white border rounded-lg p-4 sm:p-6 mt-5 space-y-4" aria-label="Termo jurídico revisado">
   <h3 className="text-lg font-bold">{LEGAL_TITLE}</h3>
-  <p className="text-sm rounded border border-amber-300 bg-amber-50 p-3 text-amber-900">Versão jurídica revisada: o envio ao cliente exige homologação registrada e conferência do pedido SIC.</p>
   <button type="button" className="border rounded px-3 py-2 text-sm print:hidden" onClick={()=>setExpanded(v=>v.length===LEGAL_SECTIONS.length?[]:LEGAL_SECTIONS.map((_,i)=>i))}>{expanded.length===LEGAL_SECTIONS.length?'Recolher todos':'Expandir todos'}</button>
   {LEGAL_SECTIONS.map(([title,paragraphs],i)=><div key={i} className="border rounded-lg break-inside-avoid print:break-inside-avoid">
    <button type="button" className="w-full text-left font-semibold p-3" aria-expanded={expanded.includes(i)} onClick={()=>setExpanded(v=>v.includes(i)?v.filter(x=>x!==i):[...v,i])}>{i+1}. {title} <span className="print:hidden">{expanded.includes(i)?'−':'+'}</span></button>
@@ -135,7 +134,6 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [phone,setPhone]=useWorkspaceState('phone','');
  const [linkBusy,setLinkBusy]=useState(false);
  const [obsReviewedRequest,setObsReviewedRequest]=useState(null);
- const [v2ReviewResult,setV2ReviewResult]=useState(null);
  const [linkError,setLinkError]=useState('');
  const [evidence,setEvidence]=useWorkspaceState('evidence',null);
  const [signedPdf,setSignedPdf]=useState(null);
@@ -143,8 +141,6 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [legalApproval,setLegalApproval]=useState(null);
  const [deliverySelection,setDeliverySelection]=useWorkspaceState('deliverySelection',null);
  const [legalBusy,setLegalBusy]=useState(false);
- const [pdfBusy,setPdfBusy]=useState(false);
- const [pdfError,setPdfError]=useState('');
  const [working,setWorking]=useState(false);
  const [error,setError]=useState('');
  const [loadingPhase,setLoadingPhase]=useState(null);
@@ -195,7 +191,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   const query=number.trim();
   if(!/^[1-9]\d{0,11}$/.test(query)){setError('Informe um número de pedido válido.');return;}
   const seq=++querySequence.current;
-  setPhone('');setDeliverySelection(null);setOrder(null);setStatus(null);setRequest(null);setDraft(null);setReview(null);setCustomerLink('');setEvidence(null);setSignedPdf(null);setHandoff(null);setLinkError('');setPdfError('');setError('');setLoadingError('');
+  setPhone('');setDeliverySelection(null);setOrder(null);setStatus(null);setRequest(null);setDraft(null);setReview(null);setCustomerLink('');setEvidence(null);setSignedPdf(null);setHandoff(null);setLinkError('');setError('');setLoadingError('');
   setElapsed(0);startedAt.current=Date.now();
   setLoadingPhase('enviando');setWorking(true);
   try{
@@ -254,42 +250,29 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   const timer=window.setInterval(()=>void poll(),3000);
   return()=>{active=false;window.clearInterval(timer);};
  },[request?.requestId,request?.status]);
- const recordV2Review=async()=>{
-  if(linkBusy||deliverySelection?.origem!=='V2'||deliverySelection?.requestId!==request?.requestId||!request?.requestId||obsReviewedRequest!==request.requestId)return;
-  setLinkBusy(true);setLinkError('');setV2ReviewResult(null);
-  try{
-   const prepared=await apiPost('/.netlify/functions/acceptance-draft',{requestId:request.requestId});
-   if(!prepared.draftId||prepared.status!=='rascunho')throw Error('Rascunho V2 indisponível.');
-   const delivery=await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:prepared.draftId,confirmed:true,selection:deliverySelection});
-   if(delivery?.recorded!==true)throw Error('Conferência de entrega não registrada.');
-   await apiPost('/.netlify/functions/confirm-sic-observations',{orderId:prepared.draftId,confirmed:true});
-   setV2ReviewResult({requestId:request.requestId,orderId:prepared.draftId});
-  }catch(e){setLinkError(e.message||'Falha na conferência V2.');}finally{setLinkBusy(false);}
- };
- const issueReviewedV2=async()=>{
-  const reviewed=v2ReviewResult?.requestId===request?.requestId ? v2ReviewResult : null;
-  const active=status?.orderStatus==='aguardando_aceite_pedido' &&
-    Number(status.company)===Number(order?.pedidoCompleto?.empresa);
-  const id=active ? status.orderId : reviewed?.orderId;
-  if(!id||linkBusy)return;
+ const issueV2Link=async()=>{
+  if(!canIssueV2Link)return;
   setLinkBusy(true);setLinkError('');
   try{
-   if(!active)await apiPost('/.netlify/functions/activate-acceptance',{orderId:id,confirmed:true});
+   let id=status.orderId;
+   if(!activeV2Order){
+    const prepared=await apiPost('/.netlify/functions/acceptance-draft',{requestId:request.requestId});
+    id=prepared.draftId;
+    if(!id||prepared.status!=='rascunho')throw Error('Rascunho indisponível.');
+    const delivery=await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:id,confirmed:true,selection:deliverySelection});
+    if(delivery?.recorded!==true)throw Error('Conferência de entrega não registrada.');
+    const observations=await apiPost('/.netlify/functions/confirm-sic-observations',{orderId:id,confirmed:true});
+    if(observations?.recorded!==true)throw Error('Conferência de observações não registrada.');
+    await apiPost('/.netlify/functions/activate-acceptance',{orderId:id,confirmed:true});
+   }
    const result=await apiPost('/.netlify/functions/issue-acceptance-link',{orderId:id});
    if(!result.relativeUrl)throw Error('Link não retornado.');
    setCustomerLink(new URL(result.relativeUrl,window.location.origin).toString());
-   await refreshStatus(String(order.pedidoCompleto.numero));
-  }catch(e){
-   setLinkError(e.message||'Não foi possível gerar o link V2.');
-   if(!active)await refreshStatus(String(order.pedidoCompleto.numero));
-  }finally{setLinkBusy(false);}
- };
- const downloadV2Review=async()=>{
-  if(pdfBusy||request?.status!=='completed'||!request?.requestId||order?.validacao?.financeiroV2!==true)return;
-  setPdfBusy(true);setPdfError('');
-  try{await apiDownloadPdf('/.netlify/functions/sic-v2-review','DRAFER-homologacao-'+order.pedidoCompleto.numero+'.pdf',request.requestId);}
-  catch(e){setPdfError(e.message||'Falha no download da homologação.');}
-  finally{setPdfBusy(false);}
+  }catch(e){setLinkError(e.message||'Não foi possível gerar o link do cliente.');}
+  finally{
+   try{await refreshStatus(String(order.pedidoCompleto.numero));}
+   finally{setLinkBusy(false);}
+  }
  };
  const closeError=()=>{setLoadingPhase(null);setLoadingError('');setRequest(null);querySequence.current++;};
  const createAcceptance=async()=>{
@@ -341,6 +324,15 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   }catch(e){setLinkError(e.message);}
   finally{setLinkBusy(false);}
  };
+ const isV2Order=order?.validacao?.financeiroV2===true;
+ const activeV2Order=Boolean(status?.orderId&&status.orderStatus==='aguardando_aceite_pedido'&&
+   Number(status.company)===Number(order?.pedidoCompleto?.empresa));
+ const reviewedV2Order=Boolean(request?.requestId&&request.status==='completed'&&
+   deliverySelection?.origem==='V2'&&deliverySelection.requestId===request.requestId&&
+   obsReviewedRequest===request.requestId&&(!status?.found||status.state==='rascunho'));
+ const showV2Link=isV2Order&&import.meta.env.VITE_ACCEPTANCE_V2_ENABLED==='true'&&
+   status?.state!=='assinado'&&status?.state!=='indisponivel'&&!(status?.state==='link_ativo'&&customerLink);
+ const canIssueV2Link=Boolean(showV2Link&&status&&!linkBusy&&(activeV2Order||reviewedV2Order));
  const items=order?.itens||[];
  const missingPrintCode=items.some(i=>printCode(i)==null);
  return <section className="space-y-5">
@@ -370,7 +362,6 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
    <details className="border rounded-lg bg-white p-4">
     <summary className="font-semibold cursor-pointer">Pedido {order.pedidoCompleto.numero} — R$ {brl(order.pedidoCompleto.valores?.total)}</summary>
     <div className="mt-3"><PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>{order.validacao?.financeiroV2===true&&<div className="print:hidden border rounded p-3 mt-3">
- <p className="text-sm">Homologação V2 — documento interno, sem autorização de assinatura.</p>
  <div className="mt-2 text-sm" role="status">
  <section className="border rounded p-2 mb-3">
  <strong>Resolução do endereço no SIC</strong>
@@ -399,18 +390,17 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  {status?.state==='assinado'&&<p>O aceite foi assinado. A lista abaixo preserva o resultado original da consulta.</p>}
  {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
  </div>
- <button type="button" disabled={pdfBusy||request?.status!=='completed'} onClick={downloadV2Review} className="border rounded px-4 py-2 mt-2 disabled:opacity-50">{pdfBusy?'Processando...':'Baixar minuta de homologação V2'}</button>
  {pdfError&&<p role="alert" className="text-red-700 text-sm">{pdfError}</p>}
  </div>}</div>
    </details>
    <div className="bg-white border rounded-lg p-4 space-y-3">
     {(!status?.found||status?.state==='rascunho')&&status?.state!=='indisponivel'&&<>
      {order.validacao?.financeiroV2===true?<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
-       <legend>Selecione e confira o endereço de entrega SIC V2</legend>
+       <legend>Selecione e confira o endereço de entrega</legend>
        {(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos||[]).map((candidate,index)=>{
         const d=candidate?.dados;
         const complete=!!(d?.logradouro?.trim()&&d?.cidade?.trim()&&d?.uf?.trim());
-        return <label key={index} className="flex gap-2 items-start"><input type="radio" name="delivery-v2" disabled={!complete} checked={deliverySelection?.origem==='V2'&&deliverySelection?.requestId===request?.requestId&&deliverySelection?.candidateIndex===index} onChange={()=>{setDeliverySelection({origem:'V2',candidateIndex:index,requestId:request.requestId});setV2ReviewResult(null);}}/><span>{[d?.descricaoLocal,d?.logradouro,d?.numero,d?.bairro,d?.cidade,d?.uf,d?.cep,d?.complemento].filter(Boolean).join(', ')}{!complete?' — endereço incompleto':''}</span></label>;
+        return <label key={index} className="flex gap-2 items-start"><input type="radio" name="delivery-v2" disabled={!complete} checked={deliverySelection?.origem==='V2'&&deliverySelection?.requestId===request?.requestId&&deliverySelection?.candidateIndex===index} onChange={()=>setDeliverySelection({origem:'V2',candidateIndex:index,requestId:request.requestId})}/><span>{[d?.descricaoLocal,d?.logradouro,d?.numero,d?.bairro,d?.cidade,d?.uf,d?.cep,d?.complemento].filter(Boolean).join(', ')}{!complete?' — endereço incompleto':''}</span></label>;
        })}
        {!order.pedidoCompleto.enderecoEntregaResolucao?.candidatos?.length&&<p>Nenhum candidato de entrega disponível.</p>}
       </fieldset>:<SeletorEnderecoEntrega pedidoNumero={request?.requestId}
@@ -419,17 +409,16 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
        initialSelection={deliverySelection} disabled={linkBusy} onSelectionChange={setDeliverySelection}/>}
      {order.validacao?.financeiroV2===true&&<div className="border rounded p-3 space-y-2">
       <label className="flex gap-2 items-start"><input type="checkbox" disabled={linkBusy} checked={!!request?.requestId&&obsReviewedRequest===request.requestId} onChange={e=>setObsReviewedRequest(e.target.checked?request.requestId:null)}/>Conferi as observações retornadas pelo SIC, inclusive eventual ausência de texto.</label>
-      <button type="button" disabled={linkBusy||deliverySelection?.origem!=='V2'||deliverySelection?.requestId!==request?.requestId||!request?.requestId||obsReviewedRequest!==request.requestId} onClick={recordV2Review} className="border rounded px-4 py-2 disabled:opacity-50">Registrar conferência interna V2</button>
-      {v2ReviewResult?.requestId===request?.requestId&&v2ReviewResult&&<p role="status">Conferências registradas.</p>}
-      {import.meta.env.VITE_ACCEPTANCE_V2_ENABLED==='true'&&status?.state!=='assinado'&&
-       ((v2ReviewResult&&v2ReviewResult.requestId===request?.requestId)||
-        (status?.orderStatus==='aguardando_aceite_pedido'&&Number(status.company)===Number(order.pedidoCompleto.empresa)))&&
-       <button type="button" disabled={linkBusy} onClick={issueReviewedV2} className="border rounded px-4 py-2 disabled:opacity-50">Gerar ou recuperar link V2</button>}
+
      </div>}
-     <button disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!status} onClick={createAcceptance} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">{linkBusy?'Processando...':'Gerar link do cliente'}</button>
+     {!isV2Order&&<button disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!status} onClick={createAcceptance} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">{linkBusy?'Processando...':'Gerar link do cliente'}</button>}
     </>}
-    {status?.state==='pendente'&&status?.orderStatus==='aguardando_aceite_pedido'&&<button disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">Gerar novo link do cliente</button>}
-    {status?.state==='link_ativo'&&!customerLink&&<div className="space-y-2"><p className="text-sm">Já existe um link ativo. O emissor pode recuperá-lo sem alterar o prazo original.</p><button type="button" disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="border rounded px-4 py-2 disabled:opacity-50">Recuperar link ativo</button></div>}
+    {showV2Link&&<button type="button" disabled={!canIssueV2Link} onClick={issueV2Link}
+      className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">
+      {linkBusy?'Processando...':status?.state==='link_ativo'?'Recuperar link do cliente':'Gerar link do cliente'}
+     </button>}
+    {!isV2Order&&status?.state==='pendente'&&status?.orderStatus==='aguardando_aceite_pedido'&&<button disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">Gerar novo link do cliente</button>}
+    {!isV2Order&&status?.state==='link_ativo'&&!customerLink&&<div className="space-y-2"><p className="text-sm">Já existe um link ativo. O emissor pode recuperá-lo sem alterar o prazo original.</p><button type="button" disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="border rounded px-4 py-2 disabled:opacity-50">Recuperar link ativo</button></div>}
     <p><strong>Status:</strong> {simpleStatus[status?.state]||status?.state||'Consultando...'}</p>
     {customerLink&&status?.state==='link_ativo'&&Date.parse(status.latestLink?.expiresAt)>Date.now()&&<div className="flex flex-wrap gap-2">
      <label className="w-full flex flex-col gap-1 text-sm font-medium">Link do cliente<input className="w-full border rounded px-3 py-2 font-mono text-xs" readOnly value={customerLink} onFocus={e=>e.target.select()}/></label>
