@@ -365,37 +365,7 @@ export default function VendorWorkflow(){
   </div>
   {order&&<>
    <div id="drafer-print-document" className="print:block">
-   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>{order.validacao?.financeiroV2===true&&<div className="print:hidden border rounded p-3 mt-3">
- <div className="mt-2 text-sm" role="status">
- <section className="border rounded p-2 mb-3">
- <strong>Resolução do endereço no SIC</strong>
- <p>Status: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.status==='string'?order.pedidoCompleto.enderecoEntregaResolucao.status:'Não informado'}</p>
- <p>Fonte: {typeof order.pedidoCompleto.enderecoEntregaResolucao?.fonte==='string'?order.pedidoCompleto.enderecoEntregaResolucao.fonte:'Não informada'}</p>
- <p>Locais candidatos: {Array.isArray(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos)?order.pedidoCompleto.enderecoEntregaResolucao.candidatos.length:'Não informado'}</p>
- <p className="text-xs">Informação de consulta. A confirmação definitiva depende da validação do servidor.</p>
- </section>
- <section className="border rounded p-2 mb-3">
- <strong>Observações SIC — uso interno</strong>
- {(()=>{const obs=order.pedidoCompleto.observacoes;
- const entries=typeof obs==='string'?[['Observação',obs]]:obs&&typeof obs==='object'&&!Array.isArray(obs)?Object.entries(obs).filter(([,v])=>typeof v==='string'&&v.trim()):Array.isArray(obs)?obs.filter(v=>typeof v==='string'&&v.trim()).map((v,i)=>['Observação '+(i+1),v]):[];
- return entries.some(([,v])=>v.trim())?<dl className="space-y-2">{entries.filter(([,v])=>v.trim()).map(([k,v],i)=><div key={i}><dt className="font-medium">{k}</dt><dd className="whitespace-pre-wrap break-words">{v}</dd></div>)}</dl>:<p>Sem observações textuais disponíveis para exibição.</p>;
- })()}
- <p className="text-xs">Conteúdo informativo do SIC; não altera o termo jurídico nem autoriza assinatura.</p>
- </section>
- <section className="border rounded p-2 mb-3">
- <strong>PCP — conferência interna</strong>
- {(()=>{const pcp=order.pedidoCompleto.pcp;
- const entries=pcp&&typeof pcp==='object'&&!Array.isArray(pcp)?Object.entries(pcp).filter(([,v])=>typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||(typeof v==='string'&&v.trim())):[];
- return entries.length?<dl className="space-y-1">{entries.map(([k,v])=><div key={k}><dt className="font-medium">{k}</dt><dd className="whitespace-pre-wrap break-words">{typeof v==='boolean'?(v?'Sim':'Não'):String(v)}</dd></div>)}</dl>:<p>Detalhes PCP não informados para exibição.</p>;
- })()}
- <p className="text-xs">Dados informativos. Não representam liberação de produção ou autorização de assinatura.</p>
- </section>
- <strong>Pendências informadas na consulta ao SIC</strong>
- {status?.state==='assinado'&&<p>O aceite foi assinado. A lista abaixo preserva o resultado original da consulta.</p>}
- {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
- </div>
- {pdfError&&<p role="alert" className="text-red-700 text-sm">{pdfError}</p>}
- </div>}
+   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>
    {!totalsForPrint(items).weightComplete&&<p role="status" className="print:hidden bg-amber-50 border border-amber-200 rounded p-3 text-sm text-amber-900">Há itens sem unidade de peso homologada. O total em KG não inclui produtos contabilizados apenas em unidades; confira o relatório SIC antes da emissão.</p>}
    <div className="print:hidden bg-white border rounded p-4 space-y-3">
     <h3 className="font-bold">Conferência antes de gerar aceite</h3>
