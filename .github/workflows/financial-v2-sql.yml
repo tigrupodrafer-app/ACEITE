@@ -2,7 +2,7 @@ name: Financial V2 SQL tests
 on:
   push:
     branches: ['work/integracao-api-v2-20261127']
-    paths: ['.github/workflows/financial-v2-sql.yml','docs/proposta-validador-financeiro-v2.sql','tests/financial-v2.sql','tests/financial-snapshot.sql','docs/proposta-validacao-financeira-snapshot.sql','docs/proposta-ativacao-conferencias-v2.sql','tests/activation-v2-schema.sql','tests/activation-v2-behavior.sql','docs/proposta-evidencia-token-v2.sql','tests/token-v2.sql']
+    paths: ['.github/workflows/financial-v2-sql.yml','docs/proposta-validador-financeiro-v2.sql','tests/financial-v2.sql','tests/financial-snapshot.sql','docs/proposta-validacao-financeira-snapshot.sql','docs/proposta-ativacao-conferencias-v2.sql','tests/activation-v2-schema.sql','tests/activation-v2-behavior.sql','docs/proposta-evidencia-token-v2.sql','tests/token-v2.sql','tests/token-rpc-schema.sql','tests/token-rpc-behavior.sql','docs/proposta-emissao-token-v2.sql','docs/proposta-assinatura-token-v2.sql']
 permissions:
   contents: read
 jobs:
@@ -36,3 +36,8 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.aceite_tokens(id uuid primary key);'
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/proposta-evidencia-token-v2.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/token-v2.sql
+
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/token-rpc-schema.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/proposta-emissao-token-v2.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docs/proposta-assinatura-token-v2.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tests/token-rpc-behavior.sql
