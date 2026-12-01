@@ -1,4 +1,5 @@
 'use strict';
+const {effectivePiecePrice}=require('../../../src/lib/sicEffectivePiecePrice.cjs');
 const {validateV2}=require('./sic-v2-validation.cjs');
 // Candidate projection only. Not an authorization or public endpoint.
 function projectV2(snapshot,orderNumber,confirmedAddress){
@@ -16,7 +17,7 @@ function projectV2(snapshot,orderNumber,confirmedAddress){
   phone:scalar(client.telefone||p.telefoneCliente),
   address:scalar([client.endereco,client.numeroEndereco].filter(Boolean).join(', ')||p.endereco),
   city:scalar(client.cidade),state:scalar(client.uf||client.estado),zip:scalar(client.cep)},
- items:snapshot.itens.map(x=>({code:scalar(x.codigoProdutoComercial),description:scalar(x.descricao),unit:scalar(x.unidade),quantity:money(x.quantidade),pieces:money(x.quantidadePecas),weightKg:money(x.pesoLiquidoKg),unitPrice:money(x.valorUnitario),unitPricePiece:money(x.valorUnitarioPeca),total:money(x.valorTotalEfetivo)})),
+ items:snapshot.itens.map(x=>({code:scalar(x.codigoProdutoComercial),description:scalar(x.descricao),unit:scalar(x.unidade),quantity:money(x.quantidade),pieces:money(x.quantidadePecas),weightKg:money(x.pesoLiquidoKg),unitPrice:effectivePiecePrice(x),total:money(x.valorTotalEfetivo)})),
  totals:{subtotal:money(p.valores.subtotal),discount:money(p.valores.desconto),freight:money(p.valores.frete??p.frete),total:money(p.valores.totalEfetivo)},
  installments:p.cobranca.parcelas.map(x=>({number:scalar(x.PARCELA),dueDate:scalar(x.VENC),payment:scalar(x.TIPO_COBRANCA),amount:money(x.VALOR)}))
  };

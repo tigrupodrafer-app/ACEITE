@@ -2,6 +2,7 @@ import React,{useEffect,useState,useRef} from 'react';
 import OrderLoadingModal from '@/components/OrderLoadingModal';
 import SeletorEnderecoEntrega from '@/components/order/SeletorEnderecoEntrega';
 import { LEGAL_SECTIONS, LEGAL_CONSENT, LEGAL_TITLE } from '@/lib/legalTermRevised';
+import piecePrice from '@/lib/sicEffectivePiecePrice.cjs';
 import printCalc from '@/lib/sicPrintTotals.cjs';
 const {totalsForPrint,itemWeight}=printCalc;
 import {apiGet,apiPost,apiDownloadPdf} from '@/lib/apiClient';
@@ -25,7 +26,7 @@ function ItemTable({items,isV2}){
      <p><strong>Unidade:</strong> {field(item.unidade)}</p>
      <p><strong>Qtde. KG:</strong> {num(itemWeight(item))}</p>
      <p><strong>Qtde. PC:</strong> {num(item.quantidadePecas)}</p>
-     <p><strong>Vr. unitário / peça:</strong> {num(item.valorUnitarioPeca??item.valorUnitario)}</p>
+     <p><strong>Vr. unitário / peça:</strong> {brl(isV2?piecePrice.effectivePiecePrice(item):item.valorUnitarioPeca??item.valorUnitario)}</p>
      <p><strong>Total:</strong> R$ {brl(isV2?item.valorTotalEfetivo:item.valorTotal)}</p>
     </div>
    </article>)}
@@ -39,7 +40,7 @@ function ItemTable({items,isV2}){
     <td className="p-1">{field(item.unidade)}</td>
     <td className="p-1 text-right">{num(itemWeight(item))}</td>
     <td className="p-1 text-right">{num(item.quantidadePecas)}</td>
-    <td className="p-1 text-right">{num(item.valorUnitarioPeca??item.valorUnitario)}</td>
+    <td className="p-1 text-right">{brl(isV2?piecePrice.effectivePiecePrice(item):item.valorUnitarioPeca??item.valorUnitario)}</td>
     <td className="p-1 text-right">{brl(isV2?item.valorTotalEfetivo:item.valorTotal)}</td>
   </tr>)}</tbody>
  </table></div></div>;

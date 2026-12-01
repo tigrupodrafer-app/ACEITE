@@ -68,7 +68,7 @@ function buildPdf(order,a,signature){
    add((i+1)+'. '+line.description);
    add('Código: '+clean(line.code)+' | Unidade: '+clean(line.unit)+' | Quantidade: '+value(num,line.quantity)+
     ' | Peças: '+value(num,line.pieces)+' | Peso (kg): '+value(num,line.weightKg)+
-    ' | Valor unitário: '+value(num,line.unitPrice)+' | Valor por peça: '+value(num,line.unitPricePiece)+
+    ' | Valor unitário / peça: '+value(brl,line.unitPrice)+
     ' | Total: '+value(brl,line.total));
    continue;
   }

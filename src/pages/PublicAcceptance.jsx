@@ -14,6 +14,7 @@ const formatDate = value => {
     dateStyle:'short', timeZone:'America/Sao_Paulo'
   }).format(date);
 };
+const itemMoney = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const itemNumber = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
 
 export default function PublicAcceptance() {
@@ -102,8 +103,8 @@ export default function PublicAcceptance() {
               ].map(([label,value])=><p key={label}><strong>{label}:</strong> {value || 'Não informado no SIC'}</p>)}
             </div>
             <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm border-collapse">
-              <thead><tr className="border-b bg-slate-50">{['Código','Descrição','Unidade','Quantidade','Peças','Peso (kg)','Valor unitário',...(result.order.mirror.installments?['Valor por peça']:[]),'Total'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead>
-              <tbody>{result.order.mirror.items.map((item,i)=><tr key={i} className="border-b">{[item.code,item.description,item.unit,item.quantity,item.pieces,item.weightKg,item.unitPrice,...(result.order.mirror.installments?[item.unitPricePiece]:[]),item.total].map((v,j)=><td key={j} className="p-2">{typeof v==='number'?itemNumber.format(v):v??'—'}</td>)}</tr>)}</tbody>
+              <thead><tr className="border-b bg-slate-50">{['Código','Descrição','Unidade','Quantidade','Peças','Peso (kg)',result.order.mirror.installments?'Valor unitário / peça':'Valor unitário','Total'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead>
+              <tbody>{result.order.mirror.items.map((item,i)=><tr key={i} className="border-b">{[item.code,item.description,item.unit,item.quantity,item.pieces,item.weightKg,item.unitPrice,item.total].map((v,j)=><td key={j} className="p-2">{typeof v==='number'?(j>=6?itemMoney:itemNumber).format(v):v??'—'}</td>)}</tr>)}</tbody>
             </table></div>
             {result.order.mirror.installments?.length>0&&<section className="space-y-2 text-sm">
               <h3 className="font-semibold">Parcelas</h3>
