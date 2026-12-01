@@ -1,4 +1,4 @@
--- Candidate only; V2 remains blocked pending public mirror and signed evidence integration.
+-- Candidate only; Bind V2 evidence in the same transaction as consumption.
 CREATE OR REPLACE FUNCTION public.aceite_confirmar_assinatura(p_token_hash text, p_signer_name text, p_signature_path text, p_signature_sha256 text, p_legal_sha256 text, p_legal_version text, p_checklist jsonb, p_user_agent text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -43,10 +43,10 @@ begin
  if o.details->>'legalVersion' is distinct from p_legal_version or o.details->>'legalSha256' is distinct from p_legal_sha256 then raise exception 'Versao juridica divergente'; end if;
  is_v2:=coalesce(o.order_snapshot->'validacao' ? 'financeiroV2',false) or coalesce(o.order_snapshot->'pedidoCompleto' ? 'enderecoEntregaResolucao',false);
  if is_v2 then
-  if public.aceite_validar_financeiro_snapshot(o.order_snapshot) is distinct from true
+  if o.details->>'acceptanceEnabled' is distinct from 'true'
+  or public.aceite_validar_financeiro_snapshot(o.order_snapshot) is distinct from true
   or public.aceite_token_confere_espelho_v2(t.v2_snapshot,o.order_snapshot,t.v2_delivery_address,o.details->>'deliveryAddress',t.v2_snapshot_revision,coalesce(o.details->>'snapshotRevision','1'),t.v2_legal_sha256,p_legal_sha256) is distinct from true
   then raise exception 'Evidencia do token V2 divergente'; end if;
-  raise exception 'Assinatura V2 em homologacao';
  end if;
  if not exists (select 1 from public.aceite_legal_versions
  where version=p_legal_version and content_sha256=p_legal_sha256 and status='homologado')
@@ -60,7 +60,10 @@ begin
  ) returning id into a;
  update public.aceite_tokens set used_at=accepted where id=t.id;
  -- Keep the order out of manufacturing until the seller verifies the evidence.
- update public.aceite_orders set updated_at=accepted
+ update public.aceite_orders set updated_at=accepted,
+ details=case when is_v2 then o.details || jsonb_build_object('signedV2Evidence',
+  jsonb_build_object('acceptanceId',a,'snapshot',t.v2_snapshot,'deliveryAddress',t.v2_delivery_address,
+   'snapshotRevision',t.v2_snapshot_revision,'legalSha256',t.v2_legal_sha256)) else o.details end
  where id=o.id;
  insert into public.aceite_audit_events(order_id,actor_type,action,metadata,user_agent)
  values(o.id,'cliente_publico','acceptance_signed',
@@ -69,3 +72,6 @@ begin
  left(p_user_agent,500));
  return jsonb_build_object('acceptance_id',a,'accepted_at',accepted);
 end $function$;
+
+revoke all on function public.aceite_confirmar_assinatura(text,text,text,text,text,text,jsonb,text) from public,anon,authenticated;
+grant execute on function public.aceite_confirmar_assinatura(text,text,text,text,text,text,jsonb,text) to service_role;

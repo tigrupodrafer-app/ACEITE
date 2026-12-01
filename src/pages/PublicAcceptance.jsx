@@ -95,6 +95,16 @@ export default function PublicAcceptance() {
               <thead><tr className="border-b bg-slate-50">{['Código','Descrição','Unidade','Quantidade','Peças','Peso (kg)','Valor unitário','Total'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead>
               <tbody>{result.order.mirror.items.map((item,i)=><tr key={i} className="border-b">{[item.code,item.description,item.unit,item.quantity,item.pieces,item.weightKg,item.unitPrice,item.total].map((v,j)=><td key={j} className="p-2">{v ?? '—'}</td>)}</tr>)}</tbody>
             </table></div>
+            {result.order.mirror.installments?.length>0&&<section className="space-y-2 text-sm">
+              <h3 className="font-semibold">Parcelas</h3>
+              <ul className="list-disc pl-5">
+                {result.order.mirror.installments.map((installment,index)=><li key={index}>
+                  {[installment.number&&'Parcela '+installment.number,installment.dueDate,installment.payment,
+                    installment.amount==null?null:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(installment.amount)]
+                    .filter(Boolean).join(' · ')}
+                </li>)}
+              </ul>
+            </section>}
             <div className="text-sm grid sm:grid-cols-2 gap-2 border-t pt-3">{[['Subtotal',result.order.mirror.totals.subtotal],['Desconto',result.order.mirror.totals.discount],['Frete',result.order.mirror.totals.freight],['Total do pedido',result.order.mirror.totals.total]].map(([label,value])=><p key={label}><strong>{label}:</strong> {value == null ? 'Não informado no SIC' : new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(value)}</p>)}</div>
           </>}
         </section>}

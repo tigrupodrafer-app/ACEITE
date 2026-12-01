@@ -1,4 +1,5 @@
 'use strict';
+const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
 const { respond, supabaseFetch, sha256, onlyMethod, handleError } = require('./_lib/backend.cjs');
 const {createHash}=require('node:crypto');
 const legal=require('../../src/lib/legalTermRevised.json');
@@ -74,7 +75,22 @@ exports.handler = async (event) => {
       return respond(404, { error: 'Aceite indisponível para este pedido' });
     }
     const d = order.details || {};
-    const mirror = sicMirror(order);
+    let mirror;
+    if(order.order_snapshot?.validacao?.financeiroV2!==undefined ||
+        order.order_snapshot?.pedidoCompleto?.enderecoEntregaResolucao!==undefined){
+      if(process.env.ACCEPTANCE_V2_ENABLED === 'true' && item.level===1 &&
+          order.origin==='SIC_SUPRASYS' && d.draftOnly===false &&
+          d.eligibilityApproved===true && d.legalDocumentApproved===true &&
+          d.mirrorComplete===true && d.legalVersion===legal.version &&
+          order.order_snapshot.validacao?.valido===true &&
+          String(order.order_snapshot.pedidoCompleto?.empresa)===String(order.sic_company_id)){
+        const evidence=await supabaseFetch('/rest/v1/aceite_tokens?token_hash=eq.'+hash+
+          '&level=eq.1&used_at=is.null&revoked_at=is.null&expires_at=gt.'+
+          encodeURIComponent(new Date().toISOString())+
+          '&select=v2_snapshot,v2_delivery_address,v2_snapshot_revision,v2_legal_sha256&limit=1');
+        if(evidence?.[0]) mirror=tokenMirrorV2(evidence[0],order,legalHash);
+      }
+    }else mirror=sicMirror(order);
     if (!mirror) {
       // Never present a customer with a partial or ineligible order as an acceptance document.
       return respond(404, { error: 'Aceite indisponível para este pedido' });

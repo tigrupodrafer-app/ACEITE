@@ -244,6 +244,24 @@ export default function VendorWorkflow(){
    setV2ReviewResult({requestId:request.requestId,orderId:prepared.draftId});
   }catch(e){setLinkError(e.message||'Falha na conferência V2.');}finally{setLinkBusy(false);}
  };
+ const issueReviewedV2=async()=>{
+  const reviewed=v2ReviewResult?.requestId===request?.requestId ? v2ReviewResult : null;
+  const active=status?.orderStatus==='aguardando_aceite_pedido' &&
+    Number(status.company)===Number(order?.pedidoCompleto?.empresa);
+  const id=active ? status.orderId : reviewed?.orderId;
+  if(!id||linkBusy)return;
+  setLinkBusy(true);setLinkError('');
+  try{
+   if(!active)await apiPost('/.netlify/functions/activate-acceptance',{orderId:id,confirmed:true});
+   const result=await apiPost('/.netlify/functions/issue-acceptance-link',{orderId:id});
+   if(!result.relativeUrl)throw Error('Link não retornado.');
+   setCustomerLink(new URL(result.relativeUrl,window.location.origin).toString());
+   await refreshStatus(String(order.pedidoCompleto.numero));
+  }catch(e){
+   setLinkError(e.message||'Não foi possível gerar o link V2.');
+   if(!active)await refreshStatus(String(order.pedidoCompleto.numero));
+  }finally{setLinkBusy(false);}
+ };
  const downloadV2Review=async()=>{
   if(pdfBusy||request?.status!=='completed'||!request?.requestId||order?.validacao?.financeiroV2!==true)return;
   setPdfBusy(true);setPdfError('');
@@ -451,7 +469,11 @@ export default function VendorWorkflow(){
      {order.validacao?.financeiroV2===true&&<div className="border rounded p-3 space-y-2">
       <label className="flex gap-2 items-start"><input type="checkbox" disabled={linkBusy} checked={!!request?.requestId&&obsReviewedRequest===request.requestId} onChange={e=>setObsReviewedRequest(e.target.checked?request.requestId:null)}/>Conferi as observações retornadas pelo SIC, inclusive eventual ausência de texto.</label>
       <button type="button" disabled={linkBusy||deliverySelection?.origem!=='V2'||deliverySelection?.requestId!==request?.requestId||!request?.requestId||obsReviewedRequest!==request.requestId} onClick={recordV2Review} className="border rounded px-4 py-2 disabled:opacity-50">Registrar conferência interna V2</button>
-      {v2ReviewResult?.requestId===request?.requestId&&v2ReviewResult&&<p role="status">Conferências registradas. Assinatura ainda bloqueada.</p>}
+      {v2ReviewResult?.requestId===request?.requestId&&v2ReviewResult&&<p role="status">Conferências registradas.</p>}
+      {import.meta.env.VITE_ACCEPTANCE_V2_ENABLED==='true'&&status?.state!=='assinado'&&
+       ((v2ReviewResult&&v2ReviewResult.requestId===request?.requestId)||
+        (status?.orderStatus==='aguardando_aceite_pedido'&&Number(status.company)===Number(order.pedidoCompleto.empresa)))&&
+       <button type="button" disabled={linkBusy} onClick={issueReviewedV2} className="border rounded px-4 py-2 disabled:opacity-50">Gerar ou recuperar link V2</button>}
      </div>}
      <button type="button" disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!(status?.orderId||draft?.draftId)||status?.state==='assinado'} onClick={activateAcceptance} className="border rounded px-4 py-2 disabled:opacity-50">Conferi o pedido SIC — solicitar habilitação</button>
      <p className="text-sm text-amber-900">O servidor só emitirá o link após validar o espelho integral, a elegibilidade e a versão jurídica homologada. Nenhuma aprovação individual por pedido é exigida.</p>

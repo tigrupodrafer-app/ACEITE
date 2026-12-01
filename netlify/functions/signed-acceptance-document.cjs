@@ -1,4 +1,5 @@
 'use strict';
+const {isDeepStrictEqual}=require('node:util');
 // Staff-only signed PDF: generated from the frozen SIC snapshot and archived signature.
 // GET downloads only a stored PDF whose SHA256 matches the database record.
 const {createHash}=require('node:crypto');
@@ -34,7 +35,7 @@ function buildPdf(order,a,signature){
  let mirror=null;
  if(isV2){
   const evidence=order.details?.signedV2Evidence;
-  if(!evidence||evidence.acceptanceId!==a.id||evidence.snapshotSha256!==sha(Buffer.from(JSON.stringify(order.order_snapshot))))throw invalid('Evidencia V2 nao vinculada ao aceite');
+  if(!evidence||evidence.acceptanceId!==a.id||evidence.legalSha256!==legalHash||!isDeepStrictEqual(evidence.snapshot,order.order_snapshot))throw invalid('Evidencia V2 nao vinculada ao aceite');
   mirror=projectV2(order.order_snapshot,order.sic_order_number,evidence.deliveryAddress);
  }
  const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});
@@ -70,7 +71,7 @@ function buildPdf(order,a,signature){
  if(mirror){
   for(const installment of mirror.installments)add('Parcela '+installment.number+' | Vencimento: '+installment.dueDate+' | '+installment.payment+' | Valor: '+installment.amount);
   add('Observações: '+(mirror.order.notes||'Sem observações registradas'));
-  add('SHA-256 do espelho: '+order.details.signedV2Evidence.snapshotSha256);
+  add('SHA-256 do espelho: '+sha(Buffer.from(JSON.stringify(order.details.signedV2Evidence.snapshot))));
  }else add('Observações: '+(p.observacoes||p.obs));
  add(legal.title+' - versão '+legal.version,true);
  for(const [i,section] of legal.sections.entries()){

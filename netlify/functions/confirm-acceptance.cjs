@@ -1,4 +1,5 @@
 'use strict';
+const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
 // Public acceptance: all business checks are repeated server-side.
 // The transactional RPC is mandatory: no partial acceptance or token reuse.
 const {createHash} = require('node:crypto');
@@ -39,13 +40,20 @@ exports.handler=async(event)=>{
       '&select=id,status,origin,sic_order_number,sic_company_id,order_snapshot,details&limit=1');
     const order=orders?.[0];
     const snap=order?.order_snapshot,p=snap?.pedidoCompleto;
-    if(snap?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
+    const isV2=snap?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined;
+  if(isV2 && !(process.env.ACCEPTANCE_V2_ENABLED === 'true')) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
   if(!order||order.status!=='aguardando_aceite_pedido'||order.origin!=='SIC_SUPRASYS'||
        order.details?.legalDocumentApproved!==true||order.details?.eligibilityApproved!==true||
        order.details?.mirrorComplete!==true||snap?.validacao?.valido!==true||
        String(p?.numero)!==String(order.sic_order_number)||
        Number(p?.empresa)!==Number(order.sic_company_id)||
        !Array.isArray(snap.itens)||!snap.itens.length) throw invalid('Pedido nao homologado para assinatura',409);
+    if(isV2){
+      const evidence=await supabaseFetch('/rest/v1/aceite_tokens?id=eq.'+token.id+
+        '&select=v2_snapshot,v2_delivery_address,v2_snapshot_revision,v2_legal_sha256&limit=1');
+      if(!evidence?.[0] || !tokenMirrorV2(evidence[0],order,legalHash))
+        throw invalid('Evidencia do link V2 divergente',409);
+    }
     const approved=await supabaseFetch('/rest/v1/aceite_legal_versions?version=eq.'+
       encodeURIComponent(legal.version)+'&content_sha256=eq.'+legalHash+
       '&status=eq.homologado&select=id&limit=1');

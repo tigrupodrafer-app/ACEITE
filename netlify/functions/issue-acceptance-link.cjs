@@ -1,4 +1,6 @@
 'use strict';
+const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
+const {projectV2}=require('./_lib/public-mirror-v2.cjs');
 // Issue a one-time customer link only after all gates have been approved.
 // This endpoint never approves a legal version or marks an SIC draft as eligible.
 const {randomBytes,createHash,createCipheriv,createDecipheriv} = require('node:crypto');
@@ -15,9 +17,10 @@ exports.handler=async(event)=>{
   let body;try{body=JSON.parse(event.body)}catch{throw invalid('JSON invalido',400)}
   if(typeof body?.orderId!=='string'||!UUID.test(body.orderId))throw invalid('Pedido invalido',400);
   const rows=await supabaseFetch('/rest/v1/aceite_orders?id=eq.'+body.orderId+
-    '&select=id,origin,status,order_snapshot,details,sic_order_number,sic_company_id&limit=1');
+    '&select=id,created_by,origin,status,order_snapshot,details,sic_order_number,sic_company_id&limit=1');
   const o=rows?.[0],s=o?.order_snapshot,p=s?.pedidoCompleto;
-  if(s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
+  const isV2=s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined;
+  if(isV2 && !(process.env.ACCEPTANCE_V2_ENABLED === 'true')) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
   if(!o||o.origin!=='SIC_SUPRASYS'||o.status!=='aguardando_aceite_pedido'||
     o.details?.draftOnly===true||o.details?.legalDocumentApproved!==true||
     o.details?.eligibilityApproved!==true||o.details?.mirrorComplete!==true||
@@ -25,6 +28,11 @@ exports.handler=async(event)=>{
     Number(p?.empresa)!==Number(o.sic_company_id)||
     String(p?.liberado||'').toUpperCase()!=='S'||
     !Array.isArray(s.itens)||!s.itens.length) throw invalid('Pedido nao habilitado para link');
+  if(isV2){
+   if(o.details.acceptanceEnabled!==true || o.details.verifiedBy!==authUser.id ||
+      o.created_by!==authUser.id) throw invalid('Emissao V2 indisponivel para este usuario',403);
+   projectV2(s,o.sic_order_number,o.details.deliveryAddress);
+  }
   const approved=await supabaseFetch('/rest/v1/aceite_legal_versions?version=eq.'+
     encodeURIComponent(legal.version)+'&content_sha256=eq.'+legalHash+
     '&status=eq.homologado&select=id&limit=1');
@@ -32,10 +40,12 @@ exports.handler=async(event)=>{
   const raw=randomBytes(32).toString('hex');
   const key=Buffer.from(process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY||'','base64');
   if(key.length!==32)throw invalid('Criptografia de links não configurada',503);
-  const active=await supabaseFetch('/rest/v1/aceite_tokens?order_id=eq.'+o.id+'&level=eq.1&used_at=is.null&revoked_at=is.null&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&select=token_hash,expires_at,recovery_ciphertext,recovery_owner&limit=2');
+  const active=await supabaseFetch('/rest/v1/aceite_tokens?order_id=eq.'+o.id+'&level=eq.1&used_at=is.null&revoked_at=is.null&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&select=token_hash,expires_at,recovery_ciphertext,recovery_owner'+(isV2?',v2_snapshot,v2_delivery_address,v2_snapshot_revision,v2_legal_sha256':'')+'&limit=2');
   if(active?.length){
    if(active.length!==1||typeof active[0].recovery_ciphertext!=='string')throw invalid('Link ativo indisponível para recuperação nesta sessão.');
    const t=active[0];let recovered;
+   if(isV2 && (t.recovery_owner!==authUser.id || !tokenMirrorV2(t,o,legalHash)))
+    throw invalid('Evidencia do link V2 divergente');
    try{
     const parts=t.recovery_ciphertext.split('.');
     if(parts.length!==3)throw Error('ciphertext');

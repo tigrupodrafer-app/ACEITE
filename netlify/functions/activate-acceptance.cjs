@@ -1,4 +1,5 @@
 'use strict';
+const {validateV2}=require('./_lib/sic-v2-validation.cjs');
 // Seller confirms the trusted SIC snapshot. Legal approval is global, not per order.
 const {createHash}=require('node:crypto');
 const legal=require('../../src/lib/legalTermRevised.json');
@@ -32,15 +33,16 @@ exports.handler=async event=>{
   const o=rows?.[0],s=o?.order_snapshot,p=s?.pedidoCompleto,items=s?.itens;
   // Ausencia de confirmacao explicita nunca e compensada por texto de endereco.
   // A confirmacao autenticada e auditavel sera validada na RPC antes da liberacao.
-  if(s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
+  const isV2=s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined;
+  if(isV2 && !(process.env.ACCEPTANCE_V2_ENABLED === 'true')) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
+  if(isV2) validateV2(s,o.sic_order_number);
   if(!o||o.origin!=='SIC_SUPRASYS'||o.status!=='rascunho'||o.details?.draftOnly!==true||
     !p||!Array.isArray(items)||!items.length||items.length>200||
     String(p.numero)!==String(o.sic_order_number)||
     Number(p.empresa)!==Number(o.sic_company_id)||
     String(p.liberado||'').trim().toUpperCase()!=='S'||
     s.validacao?.valido!==true||numeric(p.valores?.total)<=0||
-    !Number.isFinite(numeric(s.validacao?.somaItens))||
-    !financialsMatch(p,s.validacao)||
+    (!isV2 && !financialsMatch(p,s.validacao))||
     typeof p.cliente?.nome!=='string'||p.cliente.nome.trim().length<2||
     !String(p.nomeEmpresa||p.razaoSocialEmpresa||'').trim()||
     !String(p.tipoVenda||p.tipoVendaDescricao||p.tipoVendaCodigo||'').trim()||
@@ -61,7 +63,7 @@ exports.handler=async event=>{
    e.metadata?.snapshotSha256===snapshotSha256&&
    String(e.metadata?.snapshotRevision)===revision&&
    String(e.metadata?.deliveryAddress)===delivery&&
-   ['ARQCADEND','ARQCAD'].includes(e.metadata?.deliverySelection?.origem)&&
+   (isV2 ? e.metadata?.deliverySelection?.origem==='V2' : ['ARQCADEND','ARQCAD'].includes(e.metadata?.deliverySelection?.origem))&&
    typeof e.metadata?.selectedAddress==='string'&&
    e.metadata.selectedAddress.length>0&&
    // A RPC valida a selecao contra o snapshot SIC sob lock e grava o endereco
@@ -76,7 +78,7 @@ exports.handler=async event=>{
   const result=await supabaseFetch('/rest/v1/rpc/aceite_ativar_pedido_atomico',{
     method:'POST',body:{p_order_id:o.id,p_actor_id:authUser.id,
       p_legal_version:legal.version,p_legal_sha256:hash}});
-  if(!result?.activated)throw invalid('Ativacao nao confirmada');
+  if(!result?.activated || (isV2 && result.acceptanceEnabled!==true))throw invalid('Ativacao nao confirmada');
   return respond(200,{orderId:o.id,status:'aguardando_aceite_pedido',readyForLink:true});
  }catch(error){return handleError(error)}
 };

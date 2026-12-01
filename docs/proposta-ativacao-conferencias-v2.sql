@@ -1,4 +1,4 @@
--- Candidate only: activates reviewed V2 snapshot; token issuance remains blocked.
+-- Candidate only: activates reviewed V2 snapshot; requires the homologation runtime switch at the API.
 CREATE OR REPLACE FUNCTION public.aceite_ativar_pedido_atomico(p_order_id uuid, p_actor_id uuid, p_legal_version text, p_legal_sha256 text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -62,7 +62,7 @@ begin
  then raise exception 'Endereco confirmado diverge do SIC'; end if;
  if is_v2 then
  select * into q from public.aceite_sic_requests where id::text=o.order_snapshot->>'sourceRequestId' and requested_by=p_actor_id and status='completed';
- if not found or q.result->'pedidoCompleto' is distinct from p or q.result->'itens' is distinct from items or q.result->'validacao' is distinct from o.order_snapshot->'validacao'
+ if not found or o.created_by is distinct from p_actor_id or q.result->'pedidoCompleto' is distinct from p or q.result->'itens' is distinct from items or q.result->'validacao' is distinct from o.order_snapshot->'validacao'
  or coalesce(q.result->'enderecosEntrega','[]'::jsonb) is distinct from o.order_snapshot->'enderecosEntrega'
  or coalesce(q.result->'enderecoCadastralEntrega','null'::jsonb) is distinct from o.order_snapshot->'enderecoCadastralEntrega'
  then raise exception 'Origem V2 divergente'; end if;
@@ -86,14 +86,14 @@ begin
  details=o.details||jsonb_build_object('draftOnly',false,'eligibilityApproved',true,
  'legalDocumentApproved',true,'mirrorComplete',true,'legalVersion',p_legal_version,
  'legalSha256',p_legal_sha256,'deliveryAddress',normalized,'verifiedBy',p_actor_id,
- 'verifiedAt',clock_timestamp(),'financialV2',true,'acceptanceEnabled',false),
+ 'verifiedAt',clock_timestamp(),'financialV2',true,'acceptanceEnabled',true),
  updated_at=clock_timestamp() where id=p_order_id;
  insert into public.aceite_audit_events(order_id,actor_type,actor_id,action,metadata)
  values(p_order_id,'usuario',p_actor_id::text,'sic_mirror_verified_for_acceptance',
  jsonb_build_object('legalVersion',p_legal_version,'legalSha256',p_legal_sha256,
  'sourceRequestId',o.order_snapshot->>'sourceRequestId','deliveryAddress',normalized,
  'snapshotSha256',ev.metadata->>'snapshotSha256','financialV2',true,'manualReview',true,'externalERPWrite',false));
- return jsonb_build_object('activated',true,'orderId',p_order_id,'acceptanceEnabled',false);
+ return jsonb_build_object('activated',true,'orderId',p_order_id,'acceptanceEnabled',true);
  end if;
  p:=jsonb_set(p,'{localEntregaSicOriginal}',to_jsonb(coalesce(nullif(p->>'localEntrega',''),p->>'enderecoEntrega','')),true);
  p:=jsonb_set(p,'{localEntrega}',to_jsonb(normalized),true);
@@ -129,3 +129,6 @@ begin
  'manualReview',true,'externalERPWrite',false));
  return jsonb_build_object('activated',true,'orderId',p_order_id);
 end $function$;
+
+revoke all on function public.aceite_ativar_pedido_atomico(uuid,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.aceite_ativar_pedido_atomico(uuid,uuid,text,text) to service_role;

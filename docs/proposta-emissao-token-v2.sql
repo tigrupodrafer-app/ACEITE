@@ -23,11 +23,12 @@ begin
  then raise exception 'Pedido nao homologado'; end if;
  is_v2:=coalesce(o.order_snapshot->'validacao' ? 'financeiroV2',false) or coalesce(o.order_snapshot->'pedidoCompleto' ? 'enderecoEntregaResolucao',false);
  if is_v2 then
-  if public.aceite_validar_financeiro_snapshot(o.order_snapshot) is distinct from true
+  if o.details->>'acceptanceEnabled' is distinct from 'true'
+  or o.details->>'verifiedBy' is distinct from p_owner::text
+  or o.created_by is distinct from p_owner
+  or public.aceite_validar_financeiro_snapshot(o.order_snapshot) is distinct from true
   or public.aceite_token_confere_espelho_v2(o.order_snapshot,o.order_snapshot,o.details->>'deliveryAddress',o.details->>'deliveryAddress',coalesce(o.details->>'snapshotRevision','1'),coalesce(o.details->>'snapshotRevision','1'),p_legal_sha256,p_legal_sha256) is distinct from true
   then raise exception 'Evidencia V2 invalida'; end if;
-  -- Fail closed until activation and signature are migrated together.
-  raise exception 'Emissao V2 em homologacao';
  end if;
  if not exists(select 1 from public.aceite_legal_versions
  where version=p_legal_version and content_sha256=p_legal_sha256 and status='homologado')
@@ -45,3 +46,6 @@ begin
  values(p_order_id,1,p_token_hash,p_expires_at,p_ciphertext,p_owner,case when is_v2 then o.order_snapshot end,case when is_v2 then o.details->>'deliveryAddress' end,case when is_v2 then coalesce(o.details->>'snapshotRevision','1') end,case when is_v2 then p_legal_sha256 end) returning id into t;
  return jsonb_build_object('issued',true,'tokenId',t);
 end $function$;
+
+revoke all on function public.aceite_emitir_token_atomico(uuid,text,timestamptz,text,text,text,uuid) from public,anon,authenticated;
+grant execute on function public.aceite_emitir_token_atomico(uuid,text,timestamptz,text,text,text,uuid) to service_role;
