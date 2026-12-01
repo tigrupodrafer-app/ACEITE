@@ -292,7 +292,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   finally{await refreshStatus(String(order.pedidoCompleto.numero));setLinkBusy(false);}
  };
  const resumeLink=async()=>{
-  if(linkBusy||status?.state!=='pendente'||status?.orderStatus!=='aguardando_aceite_pedido'||!status?.orderId)return;
+  if(linkBusy||order.validacao?.financeiroV2===true||!['pendente','link_ativo'].includes(status?.state)||status?.orderStatus!=='aguardando_aceite_pedido'||!status?.orderId)return;
   setLinkBusy(true);setLinkError('');
   try{
    const result=await apiPost('/.netlify/functions/issue-acceptance-link',{orderId:status.orderId});
@@ -405,7 +405,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
      <button disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!status} onClick={createAcceptance} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">{linkBusy?'Processando...':'Gerar link do cliente'}</button>
     </>}
     {status?.state==='pendente'&&status?.orderStatus==='aguardando_aceite_pedido'&&<button disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">Gerar novo link do cliente</button>}
-    {status?.state==='link_ativo'&&!customerLink&&<p className="text-sm">Já existe um link ativo. Utilize o link enviado anteriormente. Um novo link poderá ser emitido após o vencimento.</p>}
+    {status?.state==='link_ativo'&&!customerLink&&<div className="space-y-2"><p className="text-sm">Já existe um link ativo. O emissor pode recuperá-lo sem alterar o prazo original.</p><button type="button" disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="border rounded px-4 py-2 disabled:opacity-50">Recuperar link ativo</button></div>}
     <p><strong>Status:</strong> {simpleStatus[status?.state]||status?.state||'Consultando...'}</p>
     {customerLink&&status?.state==='link_ativo'&&Date.parse(status.latestLink?.expiresAt)>Date.now()&&<div className="flex flex-wrap gap-2">
      <label className="w-full flex flex-col gap-1 text-sm font-medium">Link do cliente<input className="w-full border rounded px-3 py-2 font-mono text-xs" readOnly value={customerLink} onFocus={e=>e.target.select()}/></label>
