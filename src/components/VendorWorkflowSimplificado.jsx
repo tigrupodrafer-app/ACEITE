@@ -254,12 +254,13 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   return()=>{active=false;window.clearInterval(timer);};
  },[request?.requestId,request?.status]);
  const recordV2Review=async()=>{
-  if(linkBusy||!deliverySelection||!request?.requestId||obsReviewedRequest!==request.requestId)return;
+  if(linkBusy||deliverySelection?.origem!=='V2'||deliverySelection?.requestId!==request?.requestId||!request?.requestId||obsReviewedRequest!==request.requestId)return;
   setLinkBusy(true);setLinkError('');setV2ReviewResult(null);
   try{
    const prepared=await apiPost('/.netlify/functions/acceptance-draft',{requestId:request.requestId});
    if(!prepared.draftId||prepared.status!=='rascunho')throw Error('Rascunho V2 indisponível.');
-   await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:prepared.draftId,confirmed:true,selection:deliverySelection});
+   const delivery=await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:prepared.draftId,confirmed:true,selection:deliverySelection});
+   if(delivery?.recorded!==true)throw Error('Conferência de entrega não registrada.');
    await apiPost('/.netlify/functions/confirm-sic-observations',{orderId:prepared.draftId,confirmed:true});
    setV2ReviewResult({requestId:request.requestId,orderId:prepared.draftId});
   }catch(e){setLinkError(e.message||'Falha na conferência V2.');}finally{setLinkBusy(false);}
@@ -384,13 +385,21 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
    </details>
    <div className="bg-white border rounded-lg p-4 space-y-3">
     {(!status?.found||status?.state==='rascunho')&&status?.state!=='indisponivel'&&<>
-     <SeletorEnderecoEntrega pedidoNumero={request?.requestId}
+     {order.validacao?.financeiroV2===true?<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
+       <legend>Selecione e confira o endereço de entrega SIC V2</legend>
+       {(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos||[]).map((candidate,index)=>{
+        const d=candidate?.dados;
+        const complete=!!(d?.logradouro?.trim()&&d?.cidade?.trim()&&d?.uf?.trim());
+        return <label key={index} className="flex gap-2 items-start"><input type="radio" name="delivery-v2" disabled={!complete} checked={deliverySelection?.origem==='V2'&&deliverySelection?.requestId===request?.requestId&&deliverySelection?.candidateIndex===index} onChange={()=>{setDeliverySelection({origem:'V2',candidateIndex:index,requestId:request.requestId});setV2ReviewResult(null);}}/><span>{[d?.descricaoLocal,d?.logradouro,d?.numero,d?.bairro,d?.cidade,d?.uf,d?.cep,d?.complemento].filter(Boolean).join(', ')}{!complete?' — endereço incompleto':''}</span></label>;
+       })}
+       {!order.pedidoCompleto.enderecoEntregaResolucao?.candidatos?.length&&<p>Nenhum candidato de entrega disponível.</p>}
+      </fieldset>:<SeletorEnderecoEntrega pedidoNumero={request?.requestId}
        opcoes={order.enderecosEntrega||order.pedidoCompleto.enderecosEntrega||[]}
        cadastral={order.enderecoCadastralEntrega||order.pedidoCompleto.enderecoCadastralEntrega||null}
-       initialSelection={deliverySelection} disabled={linkBusy} onSelectionChange={setDeliverySelection}/>
+       initialSelection={deliverySelection} disabled={linkBusy} onSelectionChange={setDeliverySelection}/>}
      {order.validacao?.financeiroV2===true&&<div className="border rounded p-3 space-y-2">
       <label className="flex gap-2 items-start"><input type="checkbox" disabled={linkBusy} checked={!!request?.requestId&&obsReviewedRequest===request.requestId} onChange={e=>setObsReviewedRequest(e.target.checked?request.requestId:null)}/>Conferi as observações retornadas pelo SIC, inclusive eventual ausência de texto.</label>
-      <button type="button" disabled={linkBusy||!deliverySelection||!request?.requestId||obsReviewedRequest!==request.requestId} onClick={recordV2Review} className="border rounded px-4 py-2 disabled:opacity-50">Registrar conferência interna V2</button>
+      <button type="button" disabled={linkBusy||deliverySelection?.origem!=='V2'||deliverySelection?.requestId!==request?.requestId||!request?.requestId||obsReviewedRequest!==request.requestId} onClick={recordV2Review} className="border rounded px-4 py-2 disabled:opacity-50">Registrar conferência interna V2</button>
       {v2ReviewResult?.requestId===request?.requestId&&v2ReviewResult&&<p role="status">Conferências registradas. Assinatura ainda bloqueada.</p>}
      </div>}
      <button disabled={order.validacao?.financeiroV2===true||linkBusy||!deliverySelection||!status} onClick={createAcceptance} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">{linkBusy?'Processando...':'Gerar link do cliente'}</button>
