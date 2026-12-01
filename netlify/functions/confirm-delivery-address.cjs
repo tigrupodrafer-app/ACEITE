@@ -36,7 +36,7 @@ exports.handler=async event=>{
   let trusted=null;
   if(isV2){
    const candidates=p.enderecoEntregaResolucao?.candidatos;
-   if(selected.origem!=='V2'||!Number.isSafeInteger(selected.candidateIndex)||selected.candidateIndex<0||
+   if(selected.origem!=='V2'||typeof selected.requestId!=='string'||selected.requestId!==o.order_snapshot.sourceRequestId||!Number.isSafeInteger(selected.candidateIndex)||selected.candidateIndex<0||
       !Array.isArray(candidates)||selected.candidateIndex>=candidates.length)
     throw invalid('Selecione um candidato de entrega V2',422);
    const candidate=candidates[selected.candidateIndex];
