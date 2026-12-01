@@ -52,6 +52,9 @@ function buildPdf(order,a,signature){
  };
  add('DRAFER - COMPROVANTE DE ACEITE ELETRÔNICO',true);
  add('Pedido SIC: '+order.order_number+' | Empresa: '+(p.nomeEmpresa||p.razaoSocialEmpresa||order.sic_company_id),true);
+ const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+ const num=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
+ const value=(formatter,n)=>n==null?'Não informado':formatter.format(n);
  add('Cliente: '+order.client_name);
  add('Documento do cliente: '+(p.cliente?.cnpj||p.cliente?.cpf||p.cliente?.cnpjCpf));
  add('Emissão: '+p.dataPedido+' | Entrega prevista: '+p.dataEntrega);
@@ -60,16 +63,27 @@ function buildPdf(order,a,signature){
  add('Local de entrega: '+(mirror?mirror.order.deliveryAddress:(p.localEntrega||p.enderecoEntrega)));
  add('Itens do pedido',true);
  for(const [i,item] of items.entries()){
+  if(mirror){
+   const line=mirror.items[i];
+   add((i+1)+'. '+line.description);
+   add('Código: '+clean(line.code)+' | Unidade: '+clean(line.unit)+' | Quantidade: '+value(num,line.quantity)+
+    ' | Peças: '+value(num,line.pieces)+' | Peso (kg): '+value(num,line.weightKg)+
+    ' | Valor unitário: '+value(num,line.unitPrice)+' | Valor por peça: '+value(num,line.unitPricePiece)+
+    ' | Total: '+value(brl,line.total));
+   continue;
+  }
   add((i+1)+'. '+item.descricao);
   add('Código: '+(item.codigoProdutoImpressao??item.codigoImpressao??item.codigoProdutoComercial)+
    ' | Unidade: '+item.unidade+' | Quantidade: '+item.quantidade+
    ' | Peças: '+item.quantidadePecas+' | Peso KG: '+(item.pesoLiquidoKg??item.pesoBrutoKg)+
-   ' | Unitário: '+item.valorUnitario+' | Total: '+(mirror?mirror.items[i].total:item.valorTotal));
+   ' | Unitário: '+item.valorUnitario+' | Total: '+item.valorTotal);
  }
- add('Subtotal: '+p.valores?.subtotal+' | Desconto: '+p.valores?.desconto+
+ if(mirror) add('Subtotal: '+value(brl,mirror.totals.subtotal)+' | Desconto: '+value(brl,mirror.totals.discount)+
+  ' | Frete: '+value(brl,mirror.totals.freight)+' | Total: '+value(brl,mirror.totals.total),true);
+ else add('Subtotal: '+p.valores?.subtotal+' | Desconto: '+p.valores?.desconto+
   ' | Frete: '+(p.valores?.frete??p.frete)+' | Total: '+p.valores?.total,true);
  if(mirror){
-  for(const installment of mirror.installments)add('Parcela '+installment.number+' | Vencimento: '+installment.dueDate+' | '+installment.payment+' | Valor: '+installment.amount);
+  for(const installment of mirror.installments)add('Parcela '+installment.number+' | Vencimento: '+installment.dueDate+' | '+installment.payment+' | Valor: '+value(brl,installment.amount));
   add('Observações: '+(mirror.order.notes||'Sem observações registradas'));
   add('SHA-256 do espelho: '+sha(Buffer.from(JSON.stringify(order.details.signedV2Evidence.snapshot))));
  }else add('Observações: '+(p.observacoes||p.obs));

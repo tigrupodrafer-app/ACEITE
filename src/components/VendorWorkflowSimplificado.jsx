@@ -10,7 +10,7 @@ import {Search,Loader2,Printer,RefreshCw,FileText,LockKeyhole,Copy,MessageCircle
 const brl=v=>v===null||v===undefined||v===''?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const num=(v,precision=3)=>v===null||v===undefined||v===''?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:precision});
 const field=x=>x===null||x===undefined||String(x).trim()===''?'—':String(x);
-const date=v=>{if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeZone:'America/Sao_Paulo'}).format(d)};
+const date=v=>{if(!v)return '—';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v.split('-').reverse().join('/');const d=new Date(v);return Number.isNaN(d.getTime())?String(v):new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeZone:'America/Sao_Paulo'}).format(d)};
 const printCode=item=>item.codigoProdutoImpressao??item.codigoImpressao;
 const internalCode=item=>item.codigoProdutoInterno??item.codigoProduto;
 const simpleStatus={nao_registrado:'Aceite ainda não gerado',rascunho:'Pedido em rascunho',link_ativo:'Aguardando assinatura',assinado:'Aceite assinado',pendente:'Pendente'};
@@ -25,7 +25,7 @@ function ItemTable({items,isV2}){
      <p><strong>Unidade:</strong> {field(item.unidade)}</p>
      <p><strong>Qtde. KG:</strong> {num(itemWeight(item))}</p>
      <p><strong>Qtde. PC:</strong> {num(item.quantidadePecas)}</p>
-     <p><strong>Vr. unitário:</strong> {num(item.valorUnitarioPeca??item.valorUnitario)}</p>
+     <p><strong>Vr. unitário / peça:</strong> {num(item.valorUnitarioPeca??item.valorUnitario)}</p>
      <p><strong>Total:</strong> R$ {brl(isV2?item.valorTotalEfetivo:item.valorTotal)}</p>
     </div>
    </article>)}
@@ -394,8 +394,9 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  })()}
  <p className="text-xs">Dados informativos. Não representam liberação de produção ou autorização de assinatura.</p>
  </section>
- <strong>Validação SIC V2 — pendências</strong>
- {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC. Assinatura ainda bloqueada para homologação.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
+ <strong>Pendências informadas na consulta ao SIC</strong>
+ {status?.state==='assinado'&&<p>O aceite foi assinado. A lista abaixo preserva o resultado original da consulta.</p>}
+ {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
  </div>
  <button type="button" disabled={pdfBusy||request?.status!=='completed'} onClick={downloadV2Review} className="border rounded px-4 py-2 mt-2 disabled:opacity-50">{pdfBusy?'Processando...':'Baixar minuta de homologação V2'}</button>
  {pdfError&&<p role="alert" className="text-red-700 text-sm">{pdfError}</p>}

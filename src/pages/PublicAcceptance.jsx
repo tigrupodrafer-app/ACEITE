@@ -6,6 +6,16 @@ import { AlertTriangle, ChevronDown, ChevronUp, FileText, Loader2 } from 'lucide
 
 
 // Public signing is gated server-side by the approved legal version and SIC validation.
+const formatDate = value => {
+  if (!value) return value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('/');
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('pt-BR', {
+    dateStyle:'short', timeZone:'America/Sao_Paulo'
+  }).format(date);
+};
+const itemNumber = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
+
 export default function PublicAcceptance() {
   const [result, setResult] = useState({ loading: true, order: null, error: '' });
   const [expanded, setExpanded] = useState([]);
@@ -82,7 +92,7 @@ export default function PublicAcceptance() {
               {[
                 ['Empresa',result.order.mirror.company.name],['Telefone da empresa',result.order.mirror.company.phone],
                 ['Pedido nº',result.order.mirror.order.number],['Tipo de venda',result.order.mirror.order.saleType],
-                ['Emissão',result.order.mirror.order.date],['Previsão de entrega',result.order.mirror.order.deliveryDate],
+                ['Emissão',formatDate(result.order.mirror.order.date)],['Previsão de entrega',formatDate(result.order.mirror.order.deliveryDate)],
                 ['Vendedor',result.order.mirror.order.seller],['Condição de pagamento',result.order.mirror.order.payment],
                 ['Cliente',result.order.mirror.client.name],['Código do cliente',result.order.mirror.client.code],
                 ['CPF/CNPJ',result.order.mirror.client.document],['Telefone do cliente',result.order.mirror.client.phone],
@@ -92,14 +102,14 @@ export default function PublicAcceptance() {
               ].map(([label,value])=><p key={label}><strong>{label}:</strong> {value || 'Não informado no SIC'}</p>)}
             </div>
             <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm border-collapse">
-              <thead><tr className="border-b bg-slate-50">{['Código','Descrição','Unidade','Quantidade','Peças','Peso (kg)','Valor unitário','Total'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead>
-              <tbody>{result.order.mirror.items.map((item,i)=><tr key={i} className="border-b">{[item.code,item.description,item.unit,item.quantity,item.pieces,item.weightKg,item.unitPrice,item.total].map((v,j)=><td key={j} className="p-2">{v ?? '—'}</td>)}</tr>)}</tbody>
+              <thead><tr className="border-b bg-slate-50">{['Código','Descrição','Unidade','Quantidade','Peças','Peso (kg)','Valor unitário',...(result.order.mirror.installments?['Valor por peça']:[]),'Total'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead>
+              <tbody>{result.order.mirror.items.map((item,i)=><tr key={i} className="border-b">{[item.code,item.description,item.unit,item.quantity,item.pieces,item.weightKg,item.unitPrice,...(result.order.mirror.installments?[item.unitPricePiece]:[]),item.total].map((v,j)=><td key={j} className="p-2">{typeof v==='number'?itemNumber.format(v):v??'—'}</td>)}</tr>)}</tbody>
             </table></div>
             {result.order.mirror.installments?.length>0&&<section className="space-y-2 text-sm">
               <h3 className="font-semibold">Parcelas</h3>
               <ul className="list-disc pl-5">
                 {result.order.mirror.installments.map((installment,index)=><li key={index}>
-                  {[installment.number&&'Parcela '+installment.number,installment.dueDate,installment.payment,
+                  {[installment.number&&'Parcela '+installment.number,formatDate(installment.dueDate),installment.payment,
                     installment.amount==null?null:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(installment.amount)]
                     .filter(Boolean).join(' · ')}
                 </li>)}
