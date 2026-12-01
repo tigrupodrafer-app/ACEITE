@@ -92,6 +92,15 @@ function buildPdf(order,a,signature){
   add((i+1)+'. '+section[0],true);
   for(const paragraph of section[1])add(paragraph);
  }
+ if(y>height-40){pdf.addPage();y=20;}
+ add('Manuais e orientações técnicas',true);
+ add('Consulte o manual aplicável ao produto antes da montagem, instalação ou adequação.');
+ if(y>height-22){pdf.addPage();y=20;}
+ const technicalCenter='https://centraltecnica.grupodrafer.com/';
+ pdf.setTextColor(29,78,216);
+ pdf.textWithLink(technicalCenter,margin,y,{url:technicalCenter});
+ pdf.setTextColor(0,0,0);
+ y+=8;
  add('DECLARAÇÕES CONFIRMADAS PELO CLIENTE',true);
  for(const [i,text] of legal.consent.entries())add((i+1)+'. [X] '+text);
  if(y>height-95){pdf.addPage();y=20;}

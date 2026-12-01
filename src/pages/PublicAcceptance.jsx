@@ -126,6 +126,12 @@ export default function PublicAcceptance() {
             {expanded.includes(i)&&<div className="border-t p-3 text-sm text-slate-700">{section[1].map((paragraph,j)=><p key={j} className="mb-2 last:mb-0">{paragraph}</p>)}</div>}
           </div>)}
         </section>}
+        {result.order && <section className="mt-6 border-t pt-4 space-y-2">
+          <h2 className="font-semibold text-lg">Manuais e orientações técnicas</h2>
+          <p className="text-sm">Consulte o manual aplicável ao produto antes de iniciar a montagem, a instalação ou qualquer adequação.</p>
+          <a href="https://centraltecnica.grupodrafer.com/" target="_blank" rel="noopener noreferrer"
+            className="inline-block font-medium text-blue-700 underline">Abrir Central Técnica Drafer (nova aba)</a>
+        </section>}
         {result.order && <section className="mt-6 border-t pt-4 space-y-3">
           <h2 className="font-semibold text-lg">Declaração de conferência e aceite</h2>
           {LEGAL_CONSENT.map((text,i)=><label key={i} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1" checked={consents[i]} onChange={event=>setConsents(old=>old.map((v,j)=>j===i?event.target.checked:v))}/><span>{text}</span></label>)}
