@@ -12,6 +12,7 @@ function handler(name,db){
   respond:(statusCode,data)=>({statusCode,body:JSON.stringify(data)}),
   requireStaff:async()=>({authUser:{id},member:{role:'admin'}}),
   supabaseFetch:db,sha256:()=> 'f'.repeat(64),
+  getSecretConfig:()=>({url:'https://test.example.invalid',key:'mock'}),
   onlyMethod:(e,m)=>{if(e.httpMethod!==m)throw Object.assign(new Error('Method not allowed'),{statusCode:405})},
   handleError:e=>({statusCode:e.statusCode||500,body:JSON.stringify({error:e.message})})
  }};
@@ -94,4 +95,96 @@ test('encaminhamento exige confirmacao expressa',async()=>{
  const h=handler('production-handoff',async()=>{throw Error('DB should not be called')});
  const r=await h(post({orderId:id,confirmed:false}));
  assert.equal(r.statusCode,422);
+});
+
+test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async t=>{
+ const flag=process.env.ACCEPTANCE_V2_ENABLED;
+ const key=process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY;
+ t.after(()=>{
+  if(flag===undefined)delete process.env.ACCEPTANCE_V2_ENABLED;else process.env.ACCEPTANCE_V2_ENABLED=flag;
+  if(key===undefined)delete process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY;else process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY=key;
+ });
+ const legal=require('../src/lib/legalTermRevised.json');
+ const legalHash=createHash('sha256').update(JSON.stringify(legal)).digest('hex');
+ const item={item:1,descricao:'Telha',valorTotal:530.10,valorTotalEfetivo:551.41};
+ const snapshot={sourceRequestId:id,pedidoCompleto:{numero:350980,empresa:6,liberado:'S',
+  nomeEmpresa:'Drafer',tipoVenda:'Venda',cliente:{nome:'Cliente Teste'},
+  valores:{subtotal:530.10,total:551.41,totalEfetivo:551.41},itens:[item],
+  cobranca:{parcelas:[{PARCELA:1,VALOR:551.41}]},enderecoEntregaResolucao:{},observacoes:{texto:null},
+  pcp:{interno:true}},itens:[item],validacao:{valido:true,financeiroV2:true,
+  identidadeConferida:true,itensConferem:true,parcelasConferem:true,aptoParaAceite:false,pendencias:[]}};
+ const order={id,created_by:id,status:'rascunho',origin:'SIC_SUPRASYS',order_number:'350980',
+  sic_order_number:350980,sic_company_id:6,order_snapshot:snapshot,details:{draftOnly:true}};
+ let token,uploads=0;
+ const upload=t.mock.method(globalThis,'fetch',async (url,options)=>{
+  assert.equal(url,'https://test.example.invalid/storage/v1/object/aceite-privado/signatures/'+id+'/'+id+'.png');
+  assert.equal(options.method,'POST');
+  uploads++;
+  return {ok:true};
+ });
+ const db=async (url,opts)=>{
+  if(url.includes('/aceite_orders?'))return [order];
+  if(url.includes('/aceite_legal_versions?'))return [{id}];
+  if(url.includes('/aceite_audit_events?'))return [{actor_id:id,metadata:{manualReview:true,
+   sourceRequestId:id,snapshotSha256:createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),
+   snapshotRevision:1,deliveryAddress:'',selectedAddress:'Rua Teste, SP',deliverySelection:{origem:'V2'},
+   companyId:6,orderNumber:350980}}];
+  if(url.endsWith('/aceite_ativar_pedido_atomico')){
+   assert.equal(opts.body.p_actor_id,id);
+   order.status='aguardando_aceite_pedido';
+   Object.assign(order.details,{draftOnly:false,eligibilityApproved:true,legalDocumentApproved:true,
+    mirrorComplete:true,acceptanceEnabled:true,verifiedBy:id,deliveryAddress:'Rua Teste, SP',
+    legalVersion:legal.version,legalSha256:legalHash});
+   return {activated:true,acceptanceEnabled:true};
+  }
+  if(url.endsWith('/aceite_emitir_token_atomico')){
+   assert.equal(opts.body.p_owner,id);
+   token={id,order_id:id,level:1,expires_at:opts.body.p_expires_at,v2_snapshot:snapshot,
+    v2_delivery_address:'Rua Teste, SP',v2_snapshot_revision:'1',v2_legal_sha256:legalHash};
+   return {issued:true};
+  }
+  if(url.includes('/aceite_tokens?'))return token?[token]:[];
+  if(url.endsWith('/aceite_confirmar_assinatura')){
+   assert.equal(opts.body.p_legal_sha256,legalHash);
+   assert.equal(opts.body.p_signature_path,'signatures/'+id+'/'+id+'.png');
+   token.used_at=new Date().toISOString();
+   return {acceptance_id:id,accepted_at:token.used_at};
+  }
+  throw Error('Unexpected '+url);
+ };
+ const activate=handler('activate-acceptance',db);
+ delete process.env.ACCEPTANCE_V2_ENABLED;
+ assert.equal((await activate(post({orderId:id,confirmed:true}))).statusCode,409);
+ process.env.ACCEPTANCE_V2_ENABLED='true';
+ process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY=randomBytes(32).toString('base64');
+ const activated=await activate(post({orderId:id,confirmed:true}));
+ assert.equal(activated.statusCode,200,activated.body);
+ const created=await handler('issue-acceptance-link',db)(post({orderId:id}));
+ assert.equal(created.statusCode,201,created.body);
+ const raw=JSON.parse(created.body).token;
+ const publicOrder=handler('public-order',db);
+ const get={httpMethod:'GET',queryStringParameters:{token:raw}};
+ const published=await publicOrder(get);
+ assert.equal(published.statusCode,200,published.body);
+ const {order:publicResult}=JSON.parse(published.body);
+ assert.equal(publicResult.signingEnabled,true);
+ assert.equal(publicResult.mirror.totals.total,551.41);
+ assert.equal(publicResult.mirror.installments[0].amount,551.41);
+ assert.equal(publicResult.mirror.order.deliveryAddress,'Rua Teste, SP');
+ assert.equal(publicResult.mirror.pcp,undefined);
+ const signature=Buffer.alloc(400);
+ Buffer.from([137,80,78,71,13,10,26,10]).copy(signature);
+ signature.writeUInt32BE(100,16);signature.writeUInt32BE(40,20);
+ const sign=handler('confirm-acceptance',db);
+ const signEvent=post({token:raw,signerName:'Cliente Teste',signature:'data:image/png;base64,'+signature.toString('base64'),
+  consents:{conferenciaPedido:true,condicoesFornecimentoGarantia:true,concordanciaAutorizacao:true}});
+ token.v2_snapshot_revision='2';
+ assert.equal((await publicOrder(get)).statusCode,404);
+ assert.equal((await sign(signEvent)).statusCode,409);
+ assert.equal(uploads,0);
+ token.v2_snapshot_revision='1';
+ const signed=await sign(signEvent);
+ assert.equal(signed.statusCode,201,signed.body);
+ assert.equal((await sign(signEvent)).statusCode,404);
+ assert.equal(upload.mock.callCount(),1);
 });
