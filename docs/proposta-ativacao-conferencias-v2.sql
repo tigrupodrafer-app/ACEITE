@@ -37,7 +37,13 @@ begin
  if is_v2 then
  if ev.metadata->'deliverySelection'->>'origem' is distinct from 'V2'
  or jsonb_typeof(ev.metadata->'deliverySelection'->'candidateIndex') is distinct from 'number'
- or coalesce(ev.metadata->'deliverySelection'->>'candidateIndex','') !~ '^[0-9]{1,9}
+ or coalesce(ev.metadata->'deliverySelection'->>'candidateIndex','') !~ '^[0-9]{1,9}$'
+ or jsonb_typeof(p->'enderecoEntregaResolucao'->'candidatos') is distinct from 'array'
+ then raise exception 'Selecao V2 invalida'; end if;
+ chosen:=p->'enderecoEntregaResolucao'->'candidatos'->((ev.metadata->'deliverySelection'->>'candidateIndex')::integer)->'dados';
+ if jsonb_typeof(chosen) is distinct from 'object' then raise exception 'Candidato V2 inexistente'; end if;
+ chosen:=chosen||jsonb_build_object('endereco',chosen->'logradouro');
+ elsif ev.metadata->'deliverySelection'->>'origem'='ARQCADEND' then
  select x.value into chosen from jsonb_array_elements(coalesce(o.order_snapshot->'enderecosEntrega','[]'::jsonb)) x
  where x.value->>'origem'='ARQCADEND' and x.value->>'ativo'='true'
  and x.value->>'sequencia'=ev.metadata->'deliverySelection'->>'sequencia' limit 1;
