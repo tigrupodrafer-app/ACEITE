@@ -390,7 +390,6 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  {status?.state==='assinado'&&<p>O aceite foi assinado. A lista abaixo preserva o resultado original da consulta.</p>}
  {Array.isArray(order.validacao.pendencias)?(order.validacao.pendencias.length?<ul className="list-disc pl-5">{order.validacao.pendencias.map((p,i)=><li key={i}>{typeof p==='string'?p:typeof p?.mensagem==='string'?p.mensagem:typeof p?.codigo==='string'?p.codigo:'Pendência SIC sem descrição disponível'}</li>)}</ul>:<p>Nenhuma pendência informada pelo SIC.</p>):<p>Lista de pendências indisponível. Não autoriza assinatura.</p>}
  </div>
- {pdfError&&<p role="alert" className="text-red-700 text-sm">{pdfError}</p>}
  </div>}</div>
    </details>
    <div className="bg-white border rounded-lg p-4 space-y-3">
