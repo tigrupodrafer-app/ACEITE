@@ -34,7 +34,7 @@ exports.handler=async(event)=>{
   if(key.length!==32)throw invalid('Criptografia de links não configurada',503);
   const active=await supabaseFetch('/rest/v1/aceite_tokens?order_id=eq.'+o.id+'&level=eq.1&used_at=is.null&revoked_at=is.null&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&select=token_hash,expires_at,recovery_ciphertext,recovery_owner&limit=2');
   if(active?.length){
-   if(active.length!==1||active[0].recovery_owner!==authUser.id||typeof active[0].recovery_ciphertext!=='string')throw invalid('Link ativo indisponível para recuperação nesta sessão.');
+   if(active.length!==1||typeof active[0].recovery_ciphertext!=='string')throw invalid('Link ativo indisponível para recuperação nesta sessão.');
    const t=active[0];let recovered;
    try{
     const parts=t.recovery_ciphertext.split('.');
@@ -45,6 +45,12 @@ exports.handler=async(event)=>{
     recovered=Buffer.concat([decipher.update(data),decipher.final()]).toString('utf8');
     if(!/^[a-f0-9]{64}$/.test(recovered)||sha256(recovered)!==t.token_hash)throw Error('hash');
    }catch{throw invalid('Não foi possível recuperar o link ativo.',409);}
+   if(!Number.isFinite(Date.parse(t.expires_at))||Date.parse(t.expires_at)<=Date.now())throw invalid('Link expirado.',409);
+   await supabaseFetch('/rest/v1/aceite_audit_events',{
+    method:'POST',headers:{Prefer:'return=minimal'},
+    body:{order_id:o.id,actor_type:'usuario',actor_id:authUser.id,action:'acceptance_link_recovered',
+     metadata:{originalIssuer:t.recovery_owner,expiresAt:t.expires_at,sharedRecovery:t.recovery_owner!==authUser.id}}
+   });
    return respond(200,{token:recovered,expiresAt:t.expires_at,relativeUrl:'/AssinarAceite?token='+recovered,recovered:true});
   }
   const iv=randomBytes(12), cipher=createCipheriv('aes-256-gcm',key,iv);
