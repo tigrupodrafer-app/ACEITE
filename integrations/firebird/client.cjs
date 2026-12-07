@@ -16,6 +16,53 @@ class FirebirdApiError extends Error {
   }
 }
 
+function normalizeOrder(number, response, rawItems) {
+  const header = response?.pedido;
+  const items = response?.itens;
+  const inconsistent = () => new FirebirdApiError('As respostas de pedido e itens da API Firebird são incompatíveis.');
+  if (!header || String(header.PEDIDO) !== String(number) || !Array.isArray(items) ||
+      !Array.isArray(rawItems) || items.length !== rawItems.length ||
+      response.qtd_itens !== items.length) throw inconsistent();
+
+  const byItem = new Map(rawItems.map(item => [item?.ITEM, item]));
+  if (byItem.size !== rawItems.length || new Set(items.map(item => item?.ITEM)).size !== items.length) {
+    throw inconsistent();
+  }
+  return {
+    numero: header.PEDIDO,
+    emissao: header.EMISSAO,
+    entrega: header.ENTREGA,
+    codigoVendedor: header.VENDEDOR_CODIGO,
+    situacao: header.SITUACAO,
+    totalInformado: header.TOTAL,
+    cliente: {
+      codigo: header.CLIENTE_CODIGO, nome: header.CLIENTE_NOME,
+      cnpj: header.CNPJ, cpf: header.CPF, telefone: header.FONE, email: header.EMAIL,
+      enderecoCadastral: {
+        logradouro: header.ENDERECO, numero: header.NUMERO, bairro: header.BAIRRO,
+        cep: header.CEP, cidade: header.CIDADE, uf: header.UF,
+      },
+    },
+    itens: items.map(item => {
+      const raw = byItem.get(item?.ITEM);
+      if (!Number.isSafeInteger(item?.ITEM) || item.ITEM <= 0 || !raw ||
+          !Number.isSafeInteger(item.COD_PRODUTO) || item.COD_PRODUTO !== raw.PRODUTO) {
+        throw inconsistent();
+      }
+      return {
+        item: item.ITEM, codigoProduto: item.COD_PRODUTO, descricao: item.DESCRICAO,
+        unidade: item.UNIDADE, quantidade: item.QTDE, quantidadePecas: raw.QTDE_PC,
+        valorUnitario: item.VALOR_UNIT, valorUnitarioPeca: raw.VUNIT_PC,
+        valorTotal: item.VALOR_TOTAL, pesoPorPeca: raw.PESO_PC,
+        dimensoes: {
+          altura: raw.DIMENSAO_ALTURA, largura: raw.DIMENSAO_LARGURA,
+          comprimento: raw.DIMENSAO_COMPRIMENTO,
+        },
+      };
+    }),
+  };
+}
+
 function createFirebirdClient(env = process.env, fetchRequest = fetch) {
   let base;
   try {
@@ -85,6 +132,12 @@ function createFirebirdClient(env = process.env, fetchRequest = fetch) {
     },
     pedidoCompleto: codigo => pedido(codigo, '/completo'),
     itensRaw: codigo => pedido(codigo, '/itens-raw'),
+    async consultarPedido(codigo) {
+      const [response, rawItems] = await Promise.all([
+        pedido(codigo, '/completo'), pedido(codigo, '/itens-raw'),
+      ]);
+      return normalizeOrder(codigo, response, rawItems);
+    },
   };
 }
 

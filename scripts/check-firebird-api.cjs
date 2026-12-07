@@ -18,8 +18,8 @@ async function main() {
   console.log('API Firebird disponível e banco verificado.');
   const number = process.argv[2];
   if (number) {
-    const [order, items] = await Promise.all([api.pedidoCompleto(number), api.itensRaw(number)]);
-    console.log(JSON.stringify({ pedidoCompleto: shape(order), itensRaw: shape(items) }, null, 2));
+    const order = await api.consultarPedido(number);
+    console.log(JSON.stringify({ pedidoNormalizado: shape(order) }, null, 2));
   }
 }
 

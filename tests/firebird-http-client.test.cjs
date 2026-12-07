@@ -50,3 +50,21 @@ test('rejeita HTTP remoto e diferencia rede, tempo limite e banco indisponível'
   const unhealthy = createFirebirdClient({}, async () => Response.json({ status: 'ok', bancoVerificado: false }));
   await assert.rejects(unhealthy.health(), /Firebird não foi verificado/);
 });
+
+test('normaliza itens pela identidade e mantém o endereço como cadastral', async () => {
+  const response = {
+    pedido: { PEDIDO: 350980, ENDERECO: 'Rua teste', TOTAL: 551.41 },
+    itens: [{ ITEM: 1, COD_PRODUTO: 123, VALOR_TOTAL: 551.41 }],
+    qtd_itens: 1,
+  };
+  const raw = [{ ITEM: 1, PRODUTO: 123, QTDE_PC: 3.72, VUNIT_PC: 142.5 }];
+  const api = createFirebirdClient({ FIREBIRD_API_KEY: 'test-key' },
+    async url => Response.json(url.endsWith('/completo') ? response : raw));
+  const order = await api.consultarPedido(350980);
+  assert.equal(order.itens[0].quantidadePecas, 3.72);
+  assert.equal(order.cliente.enderecoCadastral.logradouro, 'Rua teste');
+  assert.equal(order.enderecoEntrega, undefined);
+  assert.equal(order.validacao, undefined);
+  raw[0].PRODUTO = 456;
+  await assert.rejects(api.consultarPedido(350980), /incompatíveis/);
+});
