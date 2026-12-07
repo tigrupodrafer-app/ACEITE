@@ -4,15 +4,16 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readAcceptanceDraft } = require('../integrations/firebird/aceite-v2-source.cjs');
 
-test('reúne financeiro e entrega sem homologar observações ou PCP incompletos', async () => {
+test('reúne financeiro, entrega e observação sem homologar PCP incompleto', async () => {
   const rows = [
     [{ ISOLAMENTO: 'SNAPSHOT' }],
     [{ PEDIDO: 345218, COD_EMPRESA: 6, TIPOC: 'C', CODIC: 123, TOTAL: 3531.58, SEQENDENTREGA: 8 }],
-    [{ ITEM: 1, VTOT_GERAL: 3531.58 }],
+    [{ ITEM: 1, SEQLANC: 1234, VTOT_GERAL: 3531.58 }],
     [{ PARCELA: 1, VENC: '2026-12-11T00:00:00Z', VALOR: 3531.58 }],
     [],
     [{ TIPOC: 'C', CODIGO: 123, TIPOE: 'E', STATUS: 'A', SEQENDE: 8, ENDERECO: 'Rua Teste', CIDADE: 'Cidade', UF: 'SP' }],
-    [{ REGISTROS: 1 }],
+    [{ CODIC: 0, OBS1: 'Observação de teste' }],
+    [{ SEQITEM: 1234, SEQOP: 7 }],
   ];
   const tx = { commit: async () => {}, rollback: async () => {} };
   const pool = { release() {}, acquire: async () => ({
@@ -28,6 +29,9 @@ test('reúne financeiro e entrega sem homologar observações ou PCP incompletos
   assert.equal(result.enderecoEntrega.confirmado, true);
   assert.equal(result.cobranca.parcelas[0].VENC, '2026-12-11');
   assert.equal(result.diagnostico.candidatosObservacoes, 1);
+  assert.equal(result.observacoes.texto, 'Observação de teste');
+  assert.equal(result.itens[0].pcp.ordens[0].SEQOP, 7);
+  assert.equal(result.pcp.status, 'PARCIAL');
   assert.equal(result.aptoParaAceite, false);
   assert.equal(result.validacao, undefined);
   assert.equal(rows.length, 0);

@@ -21,7 +21,11 @@ const SQL = {
     e.BAIRRO, e.CEP, e.DESCRICAO, e.ENDE_COMPLEMENTO AS COMPLEMENTO, c.NOME AS CIDADE, c.ESTADO AS UF
     FROM ARQCADEND e LEFT JOIN ARQCID c ON c.SEQCIDADE = e.SEQCIDADE
     WHERE e.TIPOC = ? AND e.CODIGO = ? AND e.TIPOE = 'E' AND e.STATUS = 'A' ORDER BY e.SEQENDE`,
-  observationCount: 'SELECT COUNT(*) AS REGISTROS FROM VD_OBS WHERE CODOBS = ?',
+  observations: `SELECT CODIC, OBS1 FROM VD_OBS WHERE TIPO = 'P' AND CODOBS = ? AND TIPOC = ?
+    AND (CODIC = ? OR CODIC = 0)`,
+  orders: `SELECT o.SEQOP, o.SEQITEM, o.QTDE_PEDIDO, o.QTDE_PC_PEDIDO, o.DT_PREV_ENTREGA, o.SIT_OP
+    FROM OP_LANCAMENTO o JOIN ARQES15 i ON i.PEDIDO = o.PEDIDO AND i.SEQLANC = o.SEQITEM
+    WHERE i.PEDIDO = ? ORDER BY o.SEQITEM, o.SEQOP`,
 };
 
 function dateOnly(value) {
@@ -29,7 +33,21 @@ function dateOnly(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
 }
 
-// Candidate data assembly. Observations and PCP remain pending until their source keys are verified.
+function resolveObservations(rows, client) {
+  const exact = rows.filter(row => row.CODIC != null && String(row.CODIC).trim() === String(client).trim());
+  const matching = exact.length ? exact : rows.filter(row => row.CODIC != null && String(row.CODIC).trim() === '0');
+  const texto = matching.length === 1 && typeof matching[0].OBS1 === 'string'
+    ? matching[0].OBS1.trim() || null : null;
+  return {
+    fonte: texto ? 'VD_OBS.OBS1' : 'VD_OBS',
+    status: !matching.length ? 'SEM_REGISTRO_NA_CHAVE'
+      : matching.length > 1 ? 'OBSERVACAO_AMBIGUA' : texto ? 'LOCALIZADA' : 'SEM_TEXTO_NA_CHAVE',
+    texto,
+    homologadas: Boolean(texto),
+  };
+}
+
+// Candidate data assembly. PCP specifications and composition still need their original sources.
 async function readAcceptanceDraft(pool, number) {
   if (!/^[1-9]\d{0,8}$/.test(String(number))) throw new Error('PEDIDO_INVALIDO');
   return withReadSnapshot(pool, async query => {
@@ -41,19 +59,25 @@ async function readAcceptanceDraft(pool, number) {
     const installments = await query(SQL.installments, params);
     const orderAddresses = await query(SQL.orderAddresses, params);
     const customerLocations = await query(SQL.locations, [String(header.TIPOC).trim(), header.CODIC]);
-    const [observations] = await query(SQL.observationCount, params);
+    const observations = await query(SQL.observations, [String(number), String(header.TIPOC).trim(), header.CODIC]);
+    const orders = await query(SQL.orders, params);
+    const observacoes = resolveObservations(observations, header.CODIC);
     const enderecoEntrega = resolveDelivery({
       header, orderAddresses, customerLocations, customerAddress: header,
     });
     return {
       pedido: { PEDIDO: header.PEDIDO, COD_EMPRESA: header.COD_EMPRESA, CODIC: header.CODIC,
         TIPOC: header.TIPOC, LIBERADO: header.LIBERADO, SITU: header.SITU, TOTAL: header.TOTAL },
-      itens: items,
+      itens: items.map(item => ({
+        ...item, pcp: { ordens: orders.filter(order => String(order.SEQITEM) === String(item.SEQLANC)) },
+      })),
       cobranca: { fonte: 'ARQES29', parcelas: installments.map(row => ({ ...row, VENC: dateOnly(row.VENC) })) },
       enderecoEntrega,
       datas: { emissao: dateOnly(header.DATA), entrega: dateOnly(header.DENTR) },
-      diagnostico: { candidatosObservacoes: Number(observations.REGISTROS),
-        pendencias: ['VALIDAR_CHAVE_DA_OBSERVACAO', 'VALIDAR_FONTES_PCP'] },
+      observacoes,
+      pcp: { ordens: orders, status: 'PARCIAL' },
+      diagnostico: { candidatosObservacoes: observations.length,
+        pendencias: ['VALIDAR_ESPECIFICACOES_E_COMPOSICAO_PCP'] },
       aptoParaAceite: false,
     };
   });
