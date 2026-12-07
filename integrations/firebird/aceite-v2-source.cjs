@@ -23,6 +23,13 @@ const SQL = {
     WHERE e.TIPOC = ? AND e.CODIGO = ? AND e.TIPOE = 'E' AND e.STATUS = 'A' ORDER BY e.SEQENDE`,
   observations: `SELECT CODIC, OBS1 FROM VD_OBS WHERE TIPO = 'P' AND CODOBS = ? AND TIPOC = ?
     AND (CODIC = ? OR CODIC = 0)`,
+  components: `SELECT i.SEQLANC AS ITEM_LANCAMENTO, c.PRODUTO AS CODIGO_INTERNO,
+    p.CODACESSOG AS CODIGO_COMERCIAL, c.NOME AS DESCRICAO, c.UND, c.QTDE, c.QTDE_DIGITADA,
+    c.QTDE_PC, c.PERC_PERCA_MP, c.ORDEM_INC, c.TP_COMPOSTO
+    FROM ARQES15 i
+    JOIN ARQES28 c ON c.CODPROD = i.PRODUTO AND c.COD_COR = i.COD_COR AND c.COD_TAMANHO = i.COD_TAMANHO
+    LEFT JOIN ARQES01 p ON p.CODIGO = c.PRODUTO AND p.COD_COR = c.COD_CORCP AND p.COD_TAMANHO = c.COD_TAMANHOCP
+    WHERE i.PEDIDO = ? ORDER BY i.SEQLANC, c.ORDEM_INC, c.SEQLANC`,
   orders: `SELECT o.SEQOP, o.SEQITEM, o.QTDE_PEDIDO, o.QTDE_PC_PEDIDO, o.DT_PREV_ENTREGA, o.SIT_OP
     FROM OP_LANCAMENTO o JOIN ARQES15 i ON i.PEDIDO = o.PEDIDO AND i.SEQLANC = o.SEQITEM
     WHERE i.PEDIDO = ? ORDER BY o.SEQITEM, o.SEQOP`,
@@ -47,7 +54,7 @@ function resolveObservations(rows, client) {
   };
 }
 
-// Candidate data assembly. PCP specifications and composition still need their original sources.
+// Candidate data assembly. PCP cutting specifications still need their original source.
 async function readAcceptanceDraft(pool, number) {
   if (!/^[1-9]\d{0,8}$/.test(String(number))) throw new Error('PEDIDO_INVALIDO');
   return withReadSnapshot(pool, async query => {
@@ -61,6 +68,7 @@ async function readAcceptanceDraft(pool, number) {
     const customerLocations = await query(SQL.locations, [String(header.TIPOC).trim(), header.CODIC]);
     const observations = await query(SQL.observations, [String(number), String(header.TIPOC).trim(), header.CODIC]);
     const orders = await query(SQL.orders, params);
+    const components = await query(SQL.components, params);
     const observacoes = resolveObservations(observations, header.CODIC);
     const enderecoEntrega = resolveDelivery({
       header, orderAddresses, customerLocations, customerAddress: header,
@@ -69,7 +77,22 @@ async function readAcceptanceDraft(pool, number) {
       pedido: { PEDIDO: header.PEDIDO, COD_EMPRESA: header.COD_EMPRESA, CODIC: header.CODIC,
         TIPOC: header.TIPOC, LIBERADO: header.LIBERADO, SITU: header.SITU, TOTAL: header.TOTAL },
       itens: items.map(item => ({
-        ...item, pcp: { ordens: orders.filter(order => String(order.SEQITEM) === String(item.SEQLANC)) },
+        ...item, pcp: {
+          ordens: orders.filter(order => String(order.SEQITEM) === String(item.SEQLANC)),
+          composicao: {
+            fonte: 'ARQES28',
+            natureza: 'COMPOSICAO_CADASTRAL_ATUAL',
+            historicoFabricacao: false,
+            componentes: components.filter(row => String(row.ITEM_LANCAMENTO) === String(item.SEQLANC))
+              .map(row => ({
+                codigoInterno: row.CODIGO_INTERNO, codigoComercial: row.CODIGO_COMERCIAL,
+                descricao: row.DESCRICAO, unidade: row.UND, quantidadeCadastrada: row.QTDE,
+                quantidadeDigitada: row.QTDE_DIGITADA, quantidadePC: row.QTDE_PC,
+                percentualPerda: row.PERC_PERCA_MP, ordemInclusao: row.ORDEM_INC,
+                tipoComposto: row.TP_COMPOSTO,
+              })),
+          },
+        },
       })),
       cobranca: { fonte: 'ARQES29', parcelas: installments.map(row => ({ ...row, VENC: dateOnly(row.VENC) })) },
       enderecoEntrega,
@@ -77,7 +100,7 @@ async function readAcceptanceDraft(pool, number) {
       observacoes,
       pcp: { ordens: orders, status: 'PARCIAL' },
       diagnostico: { candidatosObservacoes: observations.length,
-        pendencias: ['VALIDAR_ESPECIFICACOES_E_COMPOSICAO_PCP'] },
+        pendencias: ['VALIDAR_ESPECIFICACOES_PCP'] },
       aptoParaAceite: false,
     };
   });

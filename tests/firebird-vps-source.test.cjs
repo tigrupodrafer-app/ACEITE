@@ -14,6 +14,8 @@ test('reúne financeiro, entrega e observação sem homologar PCP incompleto', a
     [{ TIPOC: 'C', CODIGO: 123, TIPOE: 'E', STATUS: 'A', SEQENDE: 8, ENDERECO: 'Rua Teste', CIDADE: 'Cidade', UF: 'SP' }],
     [{ CODIC: 0, OBS1: 'Observação de teste' }],
     [{ SEQITEM: 1234, SEQOP: 7 }],
+    [{ ITEM_LANCAMENTO: 1234, CODIGO_INTERNO: 4678, CODIGO_COMERCIAL: 6089, QTDE: 0.12 },
+      { ITEM_LANCAMENTO: 9999, CODIGO_INTERNO: 123 }],
   ];
   const tx = { commit: async () => {}, rollback: async () => {} };
   const pool = { release() {}, acquire: async () => ({
@@ -31,6 +33,9 @@ test('reúne financeiro, entrega e observação sem homologar PCP incompleto', a
   assert.equal(result.diagnostico.candidatosObservacoes, 1);
   assert.equal(result.observacoes.texto, 'Observação de teste');
   assert.equal(result.itens[0].pcp.ordens[0].SEQOP, 7);
+  const composition = result.itens[0].pcp.composicao;
+  assert.equal(composition.historicoFabricacao, false);
+  assert.deepEqual(composition.componentes.map(c => c.codigoComercial), [6089]);
   assert.equal(result.pcp.status, 'PARCIAL');
   assert.equal(result.aptoParaAceite, false);
   assert.equal(result.validacao, undefined);
