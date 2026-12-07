@@ -61,19 +61,23 @@ function resolveObservations(rows, client) {
 // Only register this route behind the existing /api authentication middleware.
 async function readAcceptanceSource(pool, number) {
   if (!/^[1-9]\d{0,8}$/.test(String(number))) throw new Error('PEDIDO_INVALIDO');
-  return withReadSnapshot(pool, async query => {
+  return withReadSnapshot(pool, async runQuery => {
+    const query = async (name, params) => {
+      try { return await runQuery(SQL[name], params); }
+      catch (error) { throw Object.assign(new Error('CONSULTA_V2_INDISPONIVEL', { cause: error }), { etapa: name }); }
+    };
     const params = [String(number)];
-    const headers = await query(SQL.header, params);
+    const headers = await query('header', params);
     if (headers.length !== 1) throw new Error(headers.length ? 'PEDIDO_AMBIGUO' : 'PEDIDO_NAO_LOCALIZADO');
     const header = headers[0];
-    const items = await query(SQL.items, params);
-    const installments = await query(SQL.installments, params);
-    const orderAddresses = await query(SQL.orderAddresses, params);
-    const customerLocations = await query(SQL.locations, [String(header.TIPOC).trim(), header.CODIC]);
-    const observations = await query(SQL.observations, [String(number), String(header.TIPOC).trim(), header.CODIC]);
-    const orders = await query(SQL.orders, params);
-    const components = await query(SQL.components, params);
-    const especificacoes = await query(SQL.specifications, params);
+    const items = await query('items', params);
+    const installments = await query('installments', params);
+    const orderAddresses = await query('orderAddresses', params);
+    const customerLocations = await query('locations', [String(header.TIPOC).trim(), header.CODIC]);
+    const observations = await query('observations', [String(number), String(header.TIPOC).trim(), header.CODIC]);
+    const orders = await query('orders', params);
+    const components = await query('components', params);
+    const especificacoes = await query('specifications', params);
     const observacoes = resolveObservations(observations, header.CODIC);
     const totalPedido = sumCents(headers, 'TOTAL');
     const totalItens = sumCents(items, 'VTOT_GERAL');

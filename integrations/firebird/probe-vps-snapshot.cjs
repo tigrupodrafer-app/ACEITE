@@ -5,6 +5,7 @@ async function withReadSnapshot(pool, operation) {
   const attachment = await pool.acquire();
   let transaction;
   let discard = true;
+  let cursorCloseFailed = false;
   try {
     // The native driver defaults to SNAPSHOT. Verify the actual isolation on the server.
     transaction = await attachment.startTransaction({ accessMode: 'READ_ONLY' });
@@ -13,7 +14,8 @@ async function withReadSnapshot(pool, operation) {
       try {
         return await result.fetchAsObject();
       } finally {
-        await result.close();
+        try { await result.close(); }
+        catch (error) { cursorCloseFailed = true; throw error; }
       }
     };
     const [context] = await query(
@@ -28,11 +30,14 @@ async function withReadSnapshot(pool, operation) {
     return data;
   } catch (error) {
     if (transaction) {
-      try { await transaction.rollback(); } catch { /* discard the attachment */ }
+      try {
+        await transaction.rollback();
+        discard = cursorCloseFailed;
+      } catch { /* discard the attachment */ }
     }
     throw error;
   } finally {
-    pool.release(attachment, discard);
+    await pool.release(attachment, discard);
   }
 }
 

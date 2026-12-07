@@ -56,8 +56,8 @@ test('concilia cabeçalho, itens e parcelas na mesma transação', async () => {
   assert.deepEqual(events, ['begin', 'close', 'close', 'close', 'close', 'close', 'close', 'close', 'commit', 'release']);
 });
 
-test('fecha o cursor, reverte e descarta a conexão em falha', async () => {
+test('fecha o cursor e reutiliza a conexão após rollback bem-sucedido', async () => {
   const { pool, events } = mockPool(true);
   await assert.rejects(inspectOrder(pool, 350980), /query failed/);
-  assert.deepEqual(events, ['begin', 'close', 'close', 'close', 'rollback', 'discard']);
+  assert.deepEqual(events, ['begin', 'close', 'close', 'close', 'rollback', 'release']);
 });
