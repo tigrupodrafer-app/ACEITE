@@ -68,3 +68,22 @@ test('normaliza itens pela identidade e mantém o endereço como cadastral', asy
   raw[0].PRODUTO = 456;
   await assert.rejects(api.consultarPedido(350980), /incompatíveis/);
 });
+
+test('fonte V2 exige identidade, transação e validações do contrato de origem', async () => {
+  const data = {
+    pedido: { PEDIDO: 350980 }, itens: [{}], enderecoEntrega: {}, cobranca: { parcelas: [] },
+    datas: {}, observacoes: {}, pcp: {}, validacao: {
+      itensConferem: true, parcelasConferem: true, aptoParaAceite: false,
+    }, metadados: { transacao: { somenteLeitura: true, mesmaTransacao: true, isolamento: 'SNAPSHOT' } },
+  };
+  const api = createFirebirdClient({ FIREBIRD_API_KEY: 'key' }, async url => {
+    assert.ok(url.endsWith('/api/v2/pedido/350980/aceite'));
+    return Response.json(data);
+  });
+  assert.deepEqual(await api.consultarFonteAceiteV2(350980), data);
+  data.metadados.transacao.mesmaTransacao = false;
+  await assert.rejects(api.consultarFonteAceiteV2(350980), /SNAPSHOT/);
+  data.metadados.transacao.mesmaTransacao = true;
+  data.validacao.aptoParaAceite = true;
+  await assert.rejects(api.consultarFonteAceiteV2(350980), /elegibilidade/);
+});

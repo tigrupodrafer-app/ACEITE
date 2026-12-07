@@ -18,7 +18,8 @@ async function main() {
   console.log('API Firebird disponível e banco verificado.');
   const number = process.argv[2];
   if (number) {
-    const order = await api.consultarPedido(number);
+    const order = process.argv[3] === '--v2'
+      ? await api.consultarFonteAceiteV2(number) : await api.consultarPedido(number);
     console.log(JSON.stringify({ pedidoNormalizado: shape(order) }, null, 2));
   }
 }

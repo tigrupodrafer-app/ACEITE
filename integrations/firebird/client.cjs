@@ -63,6 +63,27 @@ function normalizeOrder(number, response, rawItems) {
   };
 }
 
+function validateAcceptanceSource(number, data) {
+  if (!data?.pedido || !Array.isArray(data.itens) || !data.enderecoEntrega ||
+      !Array.isArray(data.cobranca?.parcelas) || !data.datas || !data.observacoes ||
+      !data.pcp || !data.validacao || !data.metadados) {
+    throw new FirebirdApiError('Contrato de consulta V2 incompleto.');
+  }
+  if (String(data.pedido.PEDIDO) !== String(number)) {
+    throw new FirebirdApiError('Pedido divergente na resposta V2.');
+  }
+  const transaction = data.metadados.transacao;
+  if (transaction?.somenteLeitura !== true || transaction.mesmaTransacao !== true ||
+      transaction.isolamento !== 'SNAPSHOT') {
+    throw new FirebirdApiError('A consulta V2 não confirmou uma transação SNAPSHOT somente leitura.');
+  }
+  if (data.validacao.itensConferem !== true || data.validacao.parcelasConferem !== true ||
+      data.validacao.aptoParaAceite !== false) {
+    throw new FirebirdApiError('A resposta V2 não passou nas verificações financeiras e de elegibilidade.');
+  }
+  return data;
+}
+
 function createFirebirdClient(env = process.env, fetchRequest = fetch) {
   let base;
   try {
@@ -132,6 +153,12 @@ function createFirebirdClient(env = process.env, fetchRequest = fetch) {
     },
     pedidoCompleto: codigo => pedido(codigo, '/completo'),
     itensRaw: codigo => pedido(codigo, '/itens-raw'),
+    async consultarFonteAceiteV2(codigo) {
+      const number = String(codigo);
+      if (!/^[1-9]\d{0,8}$/.test(number)) throw new FirebirdApiError('Número de pedido inválido para a V2.');
+      const data = await get('/api/v2/pedido/' + encodeURIComponent(number) + '/aceite');
+      return validateAcceptanceSource(number, data);
+    },
     async consultarPedido(codigo) {
       const [response, rawItems] = await Promise.all([
         pedido(codigo, '/completo'), pedido(codigo, '/itens-raw'),
