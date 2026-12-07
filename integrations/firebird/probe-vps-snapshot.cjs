@@ -83,7 +83,7 @@ async function inspectOrder(pool, number) {
   });
 }
 
-if (require.main === module) {
+if (require.main === module || module.id === '[stdin]') {
   async function main() {
     const { pool } = require('./db');
     try {
