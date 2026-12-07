@@ -117,4 +117,4 @@ if (require.main === module || module.id === '[stdin]') {
   });
 }
 
-module.exports = { inspectOrder, withReadSnapshot };
+module.exports = { inspectOrder, withReadSnapshot, sumCents };

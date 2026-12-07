@@ -1,6 +1,6 @@
 'use strict';
 
-const { withReadSnapshot } = require('./probe-vps-snapshot.cjs');
+const { withReadSnapshot, sumCents } = require('./probe-vps-snapshot.cjs');
 const { resolveDelivery } = require('./delivery-v2.cjs');
 
 const SQL = {
@@ -30,6 +30,10 @@ const SQL = {
     JOIN ARQES28 c ON c.CODPROD = i.PRODUTO AND c.COD_COR = i.COD_COR AND c.COD_TAMANHO = i.COD_TAMANHO
     LEFT JOIN ARQES01 p ON p.CODIGO = c.PRODUTO AND p.COD_COR = c.COD_CORCP AND p.COD_TAMANHO = c.COD_TAMANHOCP
     WHERE i.PEDIDO = ? ORDER BY i.SEQLANC, c.ORDEM_INC, c.SEQLANC`,
+  specifications: `SELECT i.ITEM, d.COD_LINK AS ITEM_LANCAMENTO, d.SEQLANC, d.QTDE_PC, d.DESCRICAO,
+    d.COMPRIMENTO_SUPERIOR, d.COMPRIMENTO_INFERIOR, d.QTDE_METROS, d.TIPO_TELHA
+    FROM ARQES15 i JOIN ARQ_ITENS_DEF_TELHA d ON d.COD_LINK = i.SEQLANC AND d.ORIGEM = 'PDE'
+    WHERE i.PEDIDO = ? ORDER BY i.ITEM, d.SEQLANC`,
   orders: `SELECT o.SEQOP, o.SEQITEM, o.QTDE_PEDIDO, o.QTDE_PC_PEDIDO, o.DT_PREV_ENTREGA, o.SIT_OP
     FROM OP_LANCAMENTO o JOIN ARQES15 i ON i.PEDIDO = o.PEDIDO AND i.SEQLANC = o.SEQITEM
     WHERE i.PEDIDO = ? ORDER BY o.SEQITEM, o.SEQOP`,
@@ -54,8 +58,8 @@ function resolveObservations(rows, client) {
   };
 }
 
-// Candidate data assembly. PCP cutting specifications still need their original source.
-async function readAcceptanceDraft(pool, number) {
+// Only register this route behind the existing /api authentication middleware.
+async function readAcceptanceSource(pool, number) {
   if (!/^[1-9]\d{0,8}$/.test(String(number))) throw new Error('PEDIDO_INVALIDO');
   return withReadSnapshot(pool, async query => {
     const params = [String(number)];
@@ -69,15 +73,29 @@ async function readAcceptanceDraft(pool, number) {
     const observations = await query(SQL.observations, [String(number), String(header.TIPOC).trim(), header.CODIC]);
     const orders = await query(SQL.orders, params);
     const components = await query(SQL.components, params);
+    const especificacoes = await query(SQL.specifications, params);
     const observacoes = resolveObservations(observations, header.CODIC);
+    const totalPedido = sumCents(headers, 'TOTAL');
+    const totalItens = sumCents(items, 'VTOT_GERAL');
+    const totalParcelas = sumCents(installments, 'VALOR');
+    if (totalPedido <= 0 || !items.length || !installments.length || totalItens !== totalPedido ||
+        totalParcelas !== totalPedido || new Set(items.map(item => item.ITEM)).size !== items.length) {
+      throw new Error('FINANCEIRO_V2_DIVERGENTE');
+    }
+    const entrega = dateOnly(header.DENTR);
+    const pendencias = [];
+    if (!observacoes.homologadas) pendencias.push('OBSERVACOES_NAO_HOMOLOGADAS');
+    if (!entrega) pendencias.push('CONFERIR_DATA_ENTREGA');
     const enderecoEntrega = resolveDelivery({
       header, orderAddresses, customerLocations, customerAddress: header,
     });
+    if (!enderecoEntrega.confirmado) pendencias.push('LOCAL_ENTREGA_NAO_RESOLVIDO');
     return {
       pedido: { PEDIDO: header.PEDIDO, COD_EMPRESA: header.COD_EMPRESA, CODIC: header.CODIC,
         TIPOC: header.TIPOC, LIBERADO: header.LIBERADO, SITU: header.SITU, TOTAL: header.TOTAL },
       itens: items.map(item => ({
         ...item, pcp: {
+          especificacoes: especificacoes.filter(row => String(row.ITEM_LANCAMENTO) === String(item.SEQLANC)),
           ordens: orders.filter(order => String(order.SEQITEM) === String(item.SEQLANC)),
           composicao: {
             fonte: 'ARQES28',
@@ -96,14 +114,31 @@ async function readAcceptanceDraft(pool, number) {
       })),
       cobranca: { fonte: 'ARQES29', parcelas: installments.map(row => ({ ...row, VENC: dateOnly(row.VENC) })) },
       enderecoEntrega,
-      datas: { emissao: dateOnly(header.DATA), entrega: dateOnly(header.DENTR) },
+      datas: { emissao: dateOnly(header.DATA), entrega },
       observacoes,
-      pcp: { ordens: orders, status: 'PARCIAL' },
-      diagnostico: { candidatosObservacoes: observations.length,
-        pendencias: ['VALIDAR_ESPECIFICACOES_PCP'] },
-      aptoParaAceite: false,
+      pcp: { ordens: orders, especificacoes },
+      validacao: { totalPedido: totalPedido / 100, totalItens: totalItens / 100,
+        totalParcelas: totalParcelas / 100, itensConferem: true, parcelasConferem: true,
+        pendencias, aptoParaAceite: false },
+      metadados: { transacao: { isolamento: 'SNAPSHOT', somenteLeitura: true, mesmaTransacao: true } },
     };
   });
 }
 
-module.exports = { readAcceptanceDraft };
+function registerAcceptanceV2(app, pool) {
+  const httpStatus = new Map([
+    ['PEDIDO_INVALIDO', 400], ['PEDIDO_NAO_LOCALIZADO', 404],
+    ['PEDIDO_AMBIGUO', 422], ['FINANCEIRO_V2_DIVERGENTE', 422],
+  ]);
+  app.get('/api/v2/pedido/:codigo/aceite', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      res.json(await readAcceptanceSource(pool, req.params.codigo));
+    } catch (error) {
+      const status = httpStatus.get(error.message);
+      res.status(status || 503).json({ erro: status ? error.message : 'CONSULTA_V2_INDISPONIVEL' });
+    }
+  });
+}
+
+module.exports = { readAcceptanceSource, registerAcceptanceV2 };
