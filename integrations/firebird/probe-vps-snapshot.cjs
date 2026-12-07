@@ -117,4 +117,4 @@ if (require.main === module || module.id === '[stdin]') {
   });
 }
 
-module.exports = { inspectOrder };
+module.exports = { inspectOrder, withReadSnapshot };
