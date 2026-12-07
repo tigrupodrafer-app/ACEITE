@@ -55,12 +55,23 @@ async function inspectOrder(pool, number) {
   return withReadSnapshot(pool, async query => {
     const params = [String(number)];
     const headers = await query(
-      'SELECT PEDIDO, COD_EMPRESA, LIBERADO, TOTAL, SEQENDENTREGA FROM ARQES13 WHERE PEDIDO = ?', params,
+      'SELECT PEDIDO, COD_EMPRESA, TIPOC, CODIC, LIBERADO, TOTAL, SEQENDENTREGA FROM ARQES13 WHERE PEDIDO = ?', params,
     );
     if (headers.length !== 1) throw new Error('Número de pedido ausente ou ambíguo no Firebird.');
     const items = await query('SELECT ITEM, VTOT_GERAL FROM ARQES15 WHERE PEDIDO = ?', params);
     const installments = await query('SELECT PARCELA, VALOR FROM ARQES29 WHERE PEDIDO = ?', params);
     const header = headers[0];
+    const [orderDelivery] = await query(
+      'SELECT COUNT(*) AS REGISTROS FROM ARQES13_ENDERECO WHERE PEDIDO = ?', params,
+    );
+    const [customerDelivery] = await query(
+      "SELECT COUNT(*) AS REGISTROS FROM ARQCADEND WHERE TIPOC = ? AND CODIGO = ? AND TIPOE = 'E' AND STATUS = 'A'",
+      [String(header.TIPOC).trim(), header.CODIC],
+    );
+    const [observations] = await query(
+      'SELECT COUNT(*) AS REGISTROS FROM VD_OBS WHERE CODOBS = ?',
+      [String(number)],
+    );
     const orderTotal = sumCents(headers, 'TOTAL');
     const itemTotal = sumCents(items, 'VTOT_GERAL');
     const installmentTotal = sumCents(installments, 'VALOR');
@@ -69,6 +80,9 @@ async function inspectOrder(pool, number) {
       empresa: header.COD_EMPRESA,
       liberado: String(header.LIBERADO ?? '').trim(),
       localEntregaVinculado: Number(header.SEQENDENTREGA) > 0,
+      enderecosDoPedido: Number(orderDelivery.REGISTROS),
+      locaisAtivosDoCliente: Number(customerDelivery.REGISTROS),
+      candidatosObservacoesPorCodigo: Number(observations.REGISTROS),
       isolamento: 'SNAPSHOT',
       somenteLeitura: true,
       totalPedido: (orderTotal / 100).toFixed(2),

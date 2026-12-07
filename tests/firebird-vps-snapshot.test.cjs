@@ -12,9 +12,10 @@ function mockPool(fail = false) {
   };
   const results = [
     [{ ISOLAMENTO: 'SNAPSHOT' }],
-    [{ PEDIDO: 350980, COD_EMPRESA: 6, LIBERADO: 'S', TOTAL: 551.41, SEQENDENTREGA: null }],
+    [{ PEDIDO: 350980, COD_EMPRESA: 6, TIPOC: 'C', CODIC: 123, LIBERADO: 'S', TOTAL: 551.41, SEQENDENTREGA: null }],
     [{ ITEM: 1, VTOT_GERAL: 551.41 }],
     [{ PARCELA: 1, VALOR: 551.41 }],
+    [{ REGISTROS: 0 }], [{ REGISTROS: 2 }], [{ REGISTROS: 0 }],
   ];
   const attachment = {
     startTransaction: async options => {
@@ -25,11 +26,11 @@ function mockPool(fail = false) {
     executeQuery: async (tx, sql, params) => {
       assert.equal(tx, transaction);
       assert.match(sql, /^SELECT /);
-      assert.deepEqual(params, results.length === 4 ? [] : ['350980']);
+      assert.deepEqual(params, results.length === 7 ? [] : results.length === 2 ? ['C', 123] : ['350980']);
       const rows = results.shift();
       return {
         async fetchAsObject() {
-          if (fail && results.length === 1) throw new Error('query failed');
+          if (fail && results.length === 4) throw new Error('query failed');
           return rows;
         },
         async close() { events.push('close'); },
@@ -51,7 +52,8 @@ test('concilia cabeçalho, itens e parcelas na mesma transação', async () => {
   assert.equal(result.totalItensEfetivo, '551.41');
   assert.equal(result.itensConferem, true);
   assert.equal(result.parcelasConferem, true);
-  assert.deepEqual(events, ['begin', 'close', 'close', 'close', 'close', 'commit', 'release']);
+  assert.equal(result.locaisAtivosDoCliente, 2);
+  assert.deepEqual(events, ['begin', 'close', 'close', 'close', 'close', 'close', 'close', 'close', 'commit', 'release']);
 });
 
 test('fecha o cursor, reverte e descarta a conexão em falha', async () => {
