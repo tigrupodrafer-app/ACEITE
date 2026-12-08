@@ -3,9 +3,20 @@
 const { withReadSnapshot, sumCents } = require('./probe-vps-snapshot.cjs');
 const { resolveDelivery } = require('./delivery-v2.cjs');
 
+function restoreStreet(row) {
+  const original = row.ENDERECO;
+  const converted = row.ENDERECO_WIN1252;
+  if (original?.includes('\uFFFD') && converted && !converted.includes('\uFFFD')) {
+    return { ...row, ENDERECO: converted };
+  }
+  return row;
+}
+
 const SQL = {
   header: `SELECT p.PEDIDO, p.COD_EMPRESA, p.TIPOC, p.CODIC, p.LIBERADO, p.SITU,
     p.TOTAL, p.DATA, p.DENTR, p.SEQENDENTREGA, c.ENDE AS ENDERECO, c.ENDE_NRO,
+    CAST(CAST(c.ENDE AS VARCHAR(1024) CHARACTER SET WIN1252)
+      AS VARCHAR(1024) CHARACTER SET UTF8) AS ENDERECO_WIN1252,
     c.BAIRRO, c.CIDA AS CIDADE, c.ESTA AS UF, c.NCEP AS CEP
     FROM ARQES13 p LEFT JOIN CAD_CADASTRO c ON c.CODIC = p.CODIC AND c.TIPOC = p.TIPOC
     WHERE p.PEDIDO = ?`,
@@ -18,6 +29,8 @@ const SQL = {
   orderAddresses: `SELECT ENDERECO, ENDE_NRO, BAIRRO, CIDADE, UF, COMPLEMENTO, CEP
     FROM ARQES13_ENDERECO WHERE PEDIDO = ?`,
   locations: `SELECT e.TIPOC, e.CODIGO, e.TIPOE, e.STATUS, e.SEQENDE, e.ENDERECO, e.ENDE_NRO,
+    CAST(CAST(e.ENDERECO AS VARCHAR(1024) CHARACTER SET WIN1252)
+      AS VARCHAR(1024) CHARACTER SET UTF8) AS ENDERECO_WIN1252,
     e.BAIRRO, e.CEP, e.DESCRICAO, e.ENDE_COMPLEMENTO AS COMPLEMENTO, c.NOME AS CIDADE, c.ESTADO AS UF
     FROM ARQCADEND e LEFT JOIN CIDADES c ON c.SEQCIDADE = e.SEQCIDADE
     WHERE e.TIPOC = ? AND e.CODIGO = ? AND e.TIPOE = 'E' AND e.STATUS = 'A' ORDER BY e.SEQENDE`,
@@ -91,7 +104,8 @@ async function readAcceptanceSource(pool, number) {
     if (!observacoes.homologadas) pendencias.push('OBSERVACOES_NAO_HOMOLOGADAS');
     if (!entrega) pendencias.push('CONFERIR_DATA_ENTREGA');
     const enderecoEntrega = resolveDelivery({
-      header, orderAddresses, customerLocations, customerAddress: header,
+      header, orderAddresses, customerLocations: customerLocations.map(restoreStreet),
+      customerAddress: restoreStreet(header),
     });
     if (!enderecoEntrega.confirmado) pendencias.push('LOCAL_ENTREGA_NAO_RESOLVIDO');
     return {
