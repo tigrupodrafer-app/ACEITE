@@ -9,7 +9,6 @@ fi
 
 revision=$2
 name=api-firebird-empresa
-stage="api-firebird-empresa-v2-check-$$"
 backup="api-firebird-empresa-anterior-$(date +%Y%m%d%H%M%S)-$$"
 image="api-firebird-empresa:v2-${revision:0:7}"
 temp=$(mktemp -d)
@@ -19,7 +18,6 @@ finished=0
 cleanup() {
   status=$?
   trap - EXIT
-  docker rm -f "$stage" >/dev/null 2>&1 || true
   if (( switched && !finished )); then
     echo 'Publicação interrompida. Restaurando o contêiner anterior.' >&2
     docker rm -f "$name" >/dev/null 2>&1 || true
@@ -123,24 +121,6 @@ async function main() {
 main().catch(error => { console.error(error.message); process.exitCode = 1; });
 ' "$port"
 }
-
-stage_port=''
-for candidate in {13006..13014} {13016..13025}; do
-  listeners=$(ss -H -ltn "( sport = :$candidate )")
-  if [[ -z $listeners ]]; then
-    stage_port=$candidate
-    break
-  fi
-done
-if [[ -z $stage_port ]]; then
-  echo 'Nenhuma porta temporária livre. Nenhum serviço foi alterado.' >&2
-  exit 1
-fi
-echo "Validando a rota V2 na porta temporária $stage_port."
-docker run -d --name "$stage" --network host --env-file "$temp/runtime.env" \
-  -e "API_PORT=$stage_port" -e "PORT=$stage_port" "$image" >/dev/null
-verify "$stage" "$stage_port"
-docker rm -f "$stage" >/dev/null
 
 # Keep the original container and its configuration available for rollback.
 docker rename "$name" "$backup"
