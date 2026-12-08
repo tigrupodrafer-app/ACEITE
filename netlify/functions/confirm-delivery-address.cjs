@@ -4,6 +4,7 @@
 const {createHash}=require('node:crypto');
 const {validateV2}=require('./_lib/sic-v2-validation.cjs');
 const {respond,requireStaff,supabaseFetch,onlyMethod,handleError}=require('./_lib/backend.cjs');
+const {resolveSicDelivery}=require('../../src/lib/sicLinkedDelivery.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid=(message,statusCode=422)=>Object.assign(new Error(message),{statusCode});
 const canonical=value=>JSON.stringify(value);
@@ -30,6 +31,9 @@ exports.handler=async event=>{
   const selected=input.selection;
   if(!selected||(!isV2&&!['ARQCADEND','ARQCAD'].includes(selected.origem)))
    throw invalid('Selecione explicitamente o endereco de entrega',422);
+  const automatic=selected.automatic===true;
+  if(automatic&&(!isV2||resolveSicDelivery(p.enderecoEntregaResolucao)?.candidateIndex!==selected.candidateIndex))
+   throw invalid('Endereco automatico sem vinculo inequivoco no SIC',409);
   const registered=Array.isArray(o.order_snapshot?.enderecosEntrega)
     ?o.order_snapshot.enderecosEntrega:[];
   const cadastral=o.order_snapshot?.enderecoCadastralEntrega;
@@ -71,7 +75,7 @@ exports.handler=async event=>{
    selectedAddress:normalized,
    snapshotRevision:o.details?.snapshotRevision??1,
    deliveryAddress:address,companyId:o.sic_company_id,orderNumber:o.sic_order_number,
-   reviewedAt:new Date().toISOString(),manualReview:true,externalERPWrite:false,
+   reviewedAt:new Date().toISOString(),manualReview:!automatic,deliveryConfirmation:automatic?'SIC_VINCULADO':'MANUAL',externalERPWrite:false,
    ...(isV2?{financialV2:true,acceptanceEnabled:false}:{})};
   await supabaseFetch('/rest/v1/aceite_audit_events',{
    method:'POST',headers:{Prefer:'return=minimal'},

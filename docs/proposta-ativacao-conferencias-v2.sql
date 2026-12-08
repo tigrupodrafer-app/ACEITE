@@ -27,7 +27,8 @@ begin
  select * into ev from public.aceite_audit_events
  where order_id=p_order_id and action='sic_delivery_address_reviewed'
  and actor_id=p_actor_id::text order by created_at desc,id desc limit 1;
- if ev.id is null or ev.metadata->>'manualReview' is distinct from 'true'
+ if ev.id is null or (ev.metadata->>'manualReview' is distinct from 'true'
+ and not (is_v2 and coalesce(ev.metadata->>'deliveryConfirmation'='SIC_VINCULADO',false)))
  or ev.metadata->>'sourceRequestId' is distinct from o.order_snapshot->>'sourceRequestId'
  or ev.metadata->>'snapshotRevision' is distinct from coalesce(o.details->>'snapshotRevision','1')
  or ev.metadata->>'companyId' is distinct from o.sic_company_id::text
@@ -42,6 +43,14 @@ begin
  then raise exception 'Selecao V2 invalida'; end if;
  chosen:=p->'enderecoEntregaResolucao'->'candidatos'->((ev.metadata->'deliverySelection'->>'candidateIndex')::integer)->'dados';
  if jsonb_typeof(chosen) is distinct from 'object' then raise exception 'Candidato V2 inexistente'; end if;
+ if ev.metadata->>'deliveryConfirmation'='SIC_VINCULADO' and (
+   p#>>'{enderecoEntregaResolucao,status}' is distinct from 'VINCULADO_AO_PEDIDO'
+   or p#>>'{enderecoEntregaResolucao,confirmado}' is distinct from 'true'
+   or coalesce(p#>>'{enderecoEntregaResolucao,fonte}','') not in ('ARQCADEND','ARQES13_ENDERECO')
+   or p#>>'{enderecoEntregaResolucao,fonte}' is distinct from
+     (p->'enderecoEntregaResolucao'->'candidatos'->((ev.metadata->'deliverySelection'->>'candidateIndex')::integer)->>'origem')
+   or chosen is distinct from p#>'{enderecoEntregaResolucao,dados}')
+ then raise exception 'Vinculo de entrega V2 divergente'; end if;
  chosen:=chosen||jsonb_build_object('endereco',chosen->'logradouro');
  elsif ev.metadata->'deliverySelection'->>'origem'='ARQCADEND' then
  select x.value into chosen from jsonb_array_elements(coalesce(o.order_snapshot->'enderecosEntrega','[]'::jsonb)) x
@@ -92,7 +101,8 @@ begin
  values(p_order_id,'usuario',p_actor_id::text,'sic_mirror_verified_for_acceptance',
  jsonb_build_object('legalVersion',p_legal_version,'legalSha256',p_legal_sha256,
  'sourceRequestId',o.order_snapshot->>'sourceRequestId','deliveryAddress',normalized,
- 'snapshotSha256',ev.metadata->>'snapshotSha256','financialV2',true,'manualReview',true,'externalERPWrite',false));
+ 'snapshotSha256',ev.metadata->>'snapshotSha256','financialV2',true,'manualReview',ev.metadata->'manualReview',
+ 'deliveryConfirmation',coalesce(ev.metadata->>'deliveryConfirmation','MANUAL'),'externalERPWrite',false));
  return jsonb_build_object('activated',true,'orderId',p_order_id,'acceptanceEnabled',true);
  end if;
  p:=jsonb_set(p,'{localEntregaSicOriginal}',to_jsonb(coalesce(nullif(p->>'localEntrega',''),p->>'enderecoEntrega','')),true);

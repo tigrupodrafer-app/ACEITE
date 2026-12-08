@@ -3,6 +3,7 @@ import OrderLoadingModal from '@/components/OrderLoadingModal';
 import SeletorEnderecoEntrega from '@/components/order/SeletorEnderecoEntrega';
 import { LEGAL_SECTIONS, LEGAL_CONSENT, LEGAL_TITLE } from '@/lib/legalTermRevised';
 import piecePrice from '@/lib/sicEffectivePiecePrice.cjs';
+import linkedDelivery from '@/lib/sicLinkedDelivery.cjs';
 import printCalc from '@/lib/sicPrintTotals.cjs';
 const {totalsForPrint,itemWeight}=printCalc;
 import {apiGet,apiPost,apiDownloadPdf} from '@/lib/apiClient';
@@ -139,7 +140,12 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [signedPdf,setSignedPdf]=useState(null);
  const [handoff,setHandoff]=useState(null);
  const [legalApproval,setLegalApproval]=useState(null);
- const [deliverySelection,setDeliverySelection]=useWorkspaceState('deliverySelection',null);
+ const [manualDeliverySelection,setDeliverySelection]=useWorkspaceState('deliverySelection',null);
+ const automaticDelivery=order?.validacao?.financeiroV2===true&&request?.requestId
+  ? linkedDelivery.resolveSicDelivery(order.pedidoCompleto?.enderecoEntregaResolucao):null;
+ const deliverySelection=automaticDelivery
+  ? {origem:'V2',candidateIndex:automaticDelivery.candidateIndex,requestId:request.requestId,automatic:true}
+  : manualDeliverySelection;
  const [legalBusy,setLegalBusy]=useState(false);
  const [working,setWorking]=useState(false);
  const [error,setError]=useState('');
@@ -260,7 +266,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
     id=prepared.draftId;
     if(!id||prepared.status!=='rascunho')throw Error('Rascunho indisponível.');
     const delivery=await apiPost('/.netlify/functions/confirm-delivery-address',{orderId:id,confirmed:true,selection:deliverySelection});
-    if(delivery?.recorded!==true)throw Error('Conferência de entrega não registrada.');
+    if(delivery?.recorded!==true)throw Error('Endereço de entrega não registrado.');
     const observations=await apiPost('/.netlify/functions/confirm-sic-observations',{orderId:id,confirmed:true});
     if(observations?.recorded!==true)throw Error('Conferência de observações não registrada.');
     await apiPost('/.netlify/functions/activate-acceptance',{orderId:id,confirmed:true});
@@ -365,7 +371,10 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
    </details>
    <div className="bg-white border rounded-lg p-4 space-y-3">
     {(!status?.found||status?.state==='rascunho')&&status?.state!=='indisponivel'&&<>
-     {order.validacao?.financeiroV2===true?<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
+     {order.validacao?.financeiroV2===true?automaticDelivery?<div className="border rounded p-3">
+       <p className="font-semibold">Endereço de entrega vinculado pelo SIC</p>
+       <p>{['logradouro','numero','bairro','cidade','uf','cep','complemento'].map(field=>automaticDelivery.address[field]).filter(Boolean).join(', ')}</p>
+      </div>:<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
        <legend>Selecione e confira o endereço de entrega</legend>
        {(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos||[]).map((candidate,index)=>{
         const d=candidate?.dados;
