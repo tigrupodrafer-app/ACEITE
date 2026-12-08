@@ -14,7 +14,7 @@ function restoreStreet(row) {
 
 const SQL = {
   header: `SELECT p.PEDIDO, p.COD_EMPRESA, p.TIPOC, p.CODIC, p.LIBERADO, p.SITU,
-    p.TOTAL, p.DATA, p.DENTR, p.SEQENDENTREGA, c.ENDE AS ENDERECO, c.ENDE_NRO,
+    p.TIPOV, p.TOTAL, p.DATA, p.DENTR, p.SEQENDENTREGA, c.ENDE AS ENDERECO, c.ENDE_NRO,
     CAST(CAST(c.ENDE AS VARCHAR(1024) CHARACTER SET WIN1252)
       AS VARCHAR(1024) CHARACTER SET UTF8) AS ENDERECO_WIN1252,
     c.BAIRRO, c.CIDA AS CIDADE, c.ESTA AS UF, c.NCEP AS CEP
@@ -110,7 +110,7 @@ async function readAcceptanceSource(pool, number) {
     if (!enderecoEntrega.confirmado) pendencias.push('LOCAL_ENTREGA_NAO_RESOLVIDO');
     return {
       pedido: { PEDIDO: header.PEDIDO, COD_EMPRESA: header.COD_EMPRESA, CODIC: header.CODIC,
-        TIPOC: header.TIPOC, LIBERADO: header.LIBERADO, SITU: header.SITU, TOTAL: header.TOTAL },
+        TIPOC: header.TIPOC, TIPOV: header.TIPOV, LIBERADO: header.LIBERADO, SITU: header.SITU, TOTAL: header.TOTAL },
       itens: items.map(item => ({
         ...item, pcp: {
           especificacoes: especificacoes.filter(row => String(row.ITEM_LANCAMENTO) === String(item.SEQLANC)),
