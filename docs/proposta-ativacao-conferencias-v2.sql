@@ -32,7 +32,7 @@ begin
  or ev.metadata->>'snapshotRevision' is distinct from coalesce(o.details->>'snapshotRevision','1')
  or ev.metadata->>'companyId' is distinct from o.sic_company_id::text
  or ev.metadata->>'orderNumber' is distinct from o.sic_order_number::text
- or ev.metadata->>'deliveryAddress' is distinct from trim(coalesce(nullif(p->>'localEntrega',''),p->>'enderecoEntrega',''))
+ or (not is_v2 and ev.metadata->>'deliveryAddress' is distinct from trim(coalesce(nullif(p->>'localEntrega',''),p->>'enderecoEntrega','')))
  then raise exception 'Conferencia de entrega ausente ou desatualizada'; end if;
  if is_v2 then
  if ev.metadata->'deliverySelection'->>'origem' is distinct from 'V2'
