@@ -18,4 +18,19 @@ function resolveSicDelivery(resolution) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-module.exports = {resolveSicDelivery};
+function formatDeliveryAddress(address) {
+  return ['logradouro', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'complemento']
+    .map(field => String(address?.[field] ?? '').trim()).filter(Boolean).join(', ');
+}
+
+function deliveryForMirror(order, selection, requestId) {
+  const resolution = order.enderecoEntregaResolucao;
+  const linked = resolveSicDelivery(resolution);
+  const selected = requestId && selection?.origem === 'V2' && selection.requestId === requestId
+    ? resolution?.candidatos?.[selection.candidateIndex]?.dados : null;
+  return formatDeliveryAddress(linked?.address ?? selected) ||
+    [order.localEntrega, order.enderecoEntrega].find(value => typeof value === 'string' && value.trim()) ||
+    'Aguardando seleção do endereço';
+}
+
+module.exports = {resolveSicDelivery, formatDeliveryAddress, deliveryForMirror};

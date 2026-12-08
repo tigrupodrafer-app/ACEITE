@@ -47,7 +47,7 @@ function ItemTable({items,isV2}){
  </table></div></div>;
 }
 function LabelValue({label,value}){return <div className="min-w-0"><strong>{label}:</strong> {field(value)}</div>}
-function PrintedOrder({order,items,isV2}){
+function PrintedOrder({order,items,isV2,deliverySelection,requestId}){
  const c=order.cliente||{}, totals=order.valores||{},summary=totalsForPrint(items);
  const seller=order.vendedor||order.codigoVendedor;
  const payment=order.condicaoPagamento||order.condicoesPagamento;
@@ -70,7 +70,7 @@ function PrintedOrder({order,items,isV2}){
    <div className="grid md:grid-cols-3 gap-2"><LabelValue label="CNPJ" value={c.cnpj||c.cpf||c.cnpjCpf||order.cnpjCpf}/><LabelValue label="Comprador" value={c.comprador||order.comprador}/><LabelValue label="Email" value={c.email||order.emailCliente}/></div>
    <div className="grid md:grid-cols-4 gap-2"><LabelValue label="Endereço" value={[c.endereco||order.endereco,c.numeroEndereco].filter(Boolean).join(', ')}/><LabelValue label="Cidade" value={c.cidade||order.cidade}/><LabelValue label="Estado" value={c.estado||order.estado}/><LabelValue label="Bairro / CEP" value={[c.bairro||order.bairro,c.cep||order.cep].filter(Boolean).join(' / ')}/></div>
    <div className="grid md:grid-cols-2 gap-2"><LabelValue label="Forma cobrança" value={isV2?(order.tipoCobranca||order.formaCobranca||order.formaPagamento):(order.formaCobranca||order.formaPagamento)}/><LabelValue label={paymentKnown?"Cond. Pagto":"Cód. condição cadastral"} value={paymentKnown?payment:order.codigoCondicaoPagamentoCadastral}/></div>
-   <LabelValue label="Local de Entrega" value={isV2?(typeof order.localEntrega==='string'?order.localEntrega:typeof order.enderecoEntrega==='string'?order.enderecoEntrega:'Consultar resolução de entrega SIC V2'):(order.localEntrega||order.enderecoEntrega)}/>
+   <LabelValue label="Local de Entrega" value={isV2?linkedDelivery.deliveryForMirror(order,deliverySelection,requestId):(order.localEntrega||order.enderecoEntrega)}/>
    <LabelValue label="Obs" value={isV2?(typeof order.observacoes==='string'?order.observacoes:(order.observacoes?.texto||'Sem texto retornado — conferir observações')):(order.observacoes||order.obs)}/>
   </div>
   <div className="p-2 pt-5 sm:pt-20 min-h-[220px] sm:min-h-[360px] print:pt-4 print:min-h-0"><ItemTable items={items} isV2={isV2}/></div>
@@ -371,7 +371,7 @@ export default function VendorWorkflow(){
   </div>
   {order&&<>
    <div id="drafer-print-document" className="print:block">
-   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true}/>
+   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true} deliverySelection={deliverySelection} requestId={request?.requestId}/>
    {!totalsForPrint(items).weightComplete&&<p role="status" className="print:hidden bg-amber-50 border border-amber-200 rounded p-3 text-sm text-amber-900">Há itens sem unidade de peso homologada. O total em KG não inclui produtos contabilizados apenas em unidades; confira o relatório SIC antes da emissão.</p>}
    <div className="print:hidden bg-white border rounded p-4 space-y-3">
     <h3 className="font-bold">Conferência antes de gerar aceite</h3>
@@ -400,10 +400,10 @@ export default function VendorWorkflow(){
      <div className="border rounded p-3 space-y-2 bg-amber-50 text-sm text-amber-950">
       <p className="font-semibold">Conferência do endereço de entrega</p>
       <p>Endereço cadastral SIC (referência, não comprovação de entrega): {field([order?.pedidoCompleto?.cliente?.endereco,order?.pedidoCompleto?.cliente?.numeroEndereco,order?.pedidoCompleto?.cliente?.bairro,order?.pedidoCompleto?.cliente?.cidade,order?.pedidoCompleto?.cliente?.uf||order?.pedidoCompleto?.cliente?.estado].filter(Boolean).join(', '))}</p>
-      <p>Local de entrega informado pelo SIC: {field(order?.pedidoCompleto?.localEntrega||order?.pedidoCompleto?.enderecoEntrega)}</p>
+      <p>Local de entrega informado pelo SIC: {field(isV2Order?linkedDelivery.deliveryForMirror(order.pedidoCompleto,deliverySelection,request?.requestId):order.pedidoCompleto.localEntrega||order.pedidoCompleto.enderecoEntrega)}</p>
       {order.validacao?.financeiroV2===true?automaticDelivery?<div className="border rounded p-3">
        <p className="font-semibold">Endereço de entrega vinculado pelo SIC</p>
-       <p>{['logradouro','numero','bairro','cidade','uf','cep','complemento'].map(field=>automaticDelivery.address[field]).filter(Boolean).join(', ')}</p>
+       <p>{linkedDelivery.formatDeliveryAddress(automaticDelivery.address)}</p>
       </div>:<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
        <legend>Selecione e confira o endereço de entrega</legend>
        {(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos||[]).map((candidate,index)=>{
