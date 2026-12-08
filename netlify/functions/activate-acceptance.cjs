@@ -58,7 +58,9 @@ exports.handler=async event=>{
   const sourceRequestId=String(s?.sourceRequestId??'');
   const delivery=String(p.localEntrega||p.enderecoEntrega||'').trim();
   const reviewed=Array.isArray(reviews)&&reviews.some(e=>
-   e.actor_id===authUser.id&&e.metadata?.manualReview===true&&
+   e.actor_id===authUser.id&&
+   (e.metadata?.manualReview===true||
+    (isV2&&e.metadata?.manualReview===false&&e.metadata?.deliveryConfirmation==='SIC_VINCULADO'))&&
    String(e.metadata?.sourceRequestId)===sourceRequestId&&
    e.metadata?.snapshotSha256===snapshotSha256&&
    String(e.metadata?.snapshotRevision)===revision&&
