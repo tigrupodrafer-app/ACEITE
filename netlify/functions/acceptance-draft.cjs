@@ -21,12 +21,60 @@ async function findExisting(company, number) {
     '&sic_order_number=eq.' + number + '&select=id,order_number,status&limit=1');
   return rows?.[0] || null;
 }
+function makeSnapshot(query) {
+  const { pedidoCompleto, itens, validacao, enderecosEntrega, enderecoCadastralEntrega } = query.result;
+  return { pedidoCompleto, itens, validacao, sourceRequestId: query.id,
+    enderecosEntrega: enderecosEntrega || [], enderecoCadastralEntrega: enderecoCadastralEntrega || null };
+}
+
+function draftSummary(pedido, itens) {
+  return {
+    material: itens.length === 1 ? String(itens[0].descricao) : itens.length + ' itens do SIC',
+    quantity: itens.length === 1 && Number.isFinite(num(itens[0].quantidade))
+      ? num(itens[0].quantidade) : null,
+  };
+}
+
 async function resumeV2(existing, query, actorId) {
-  if(existing.status !== 'rascunho') throw invalid('Pedido já registrado e não editável.',409);
-  const rows=await supabaseFetch(ORDERS+'?id=eq.'+existing.id+'&status=eq.rascunho&created_by=eq.'+actorId+'&select=id,order_snapshot,details&limit=1');
-  const o=rows?.[0];
-  if(!o||o.details?.draftOnly!==true||o.order_snapshot?.sourceRequestId!==query.id||o.order_snapshot?.validacao?.financeiroV2!==true) throw invalid('Rascunho de outra consulta. Atualização V2 ainda em homologação.',409);
-  return respond(200,{draftId:o.id,status:'rascunho',created:false,refreshed:false,message:'Rascunho V2 recuperado para a mesma consulta.'});
+  if (existing.status !== 'rascunho') throw invalid('Pedido já registrado e não editável.', 409);
+  const draftUrl = ORDERS + '?id=eq.' + existing.id + '&status=eq.rascunho&created_by=eq.' + actorId;
+  const rows = await supabaseFetch(draftUrl + '&select=id,order_snapshot,details&limit=1');
+  const draft = rows?.[0];
+  const sourceRequestId = draft?.order_snapshot?.sourceRequestId;
+  if (draft?.details?.draftOnly !== true || draft.order_snapshot?.validacao?.financeiroV2 !== true ||
+      !uuid.test(sourceRequestId || '')) {
+    throw invalid('Este rascunho V2 só pode ser atualizado pelo responsável pela emissão.', 409);
+  }
+
+  const reuse = refreshed => respond(200, { draftId: draft.id, status: 'rascunho', created: false, refreshed,
+    message: refreshed ? 'Rascunho V2 atualizado para a consulta atual.' : 'Rascunho V2 recuperado.' });
+  if (sourceRequestId === query.id) return reuse(false);
+
+  const prior = await supabaseFetch(REQUESTS + '?id=eq.' + sourceRequestId +
+    '&requested_by=eq.' + actorId + '&select=finished_at&limit=1');
+  if (Date.parse(prior?.[0]?.finished_at) > Date.parse(query.finished_at)) {
+    throw invalid('Já existe uma consulta SIC mais recente para este rascunho.', 409);
+  }
+  const snapshotRevision = Number(draft.details.snapshotRevision ?? 1);
+  if (!Number.isSafeInteger(snapshotRevision) || snapshotRevision < 1 ||
+      snapshotRevision === Number.MAX_SAFE_INTEGER) throw invalid('Revisão do rascunho inválida.', 409);
+
+  const pedido = query.result.pedidoCompleto;
+  const updated = await supabaseFetch(draftUrl +
+    '&details->>draftOnly=eq.true&order_snapshot->>sourceRequestId=eq.' + sourceRequestId + '&select=id', {
+      method: 'PATCH', headers: { Prefer: 'return=representation' },
+      body: {
+        client_name: pedido.cliente.nome.trim(),
+        order_snapshot: makeSnapshot(query),
+        details: { ...draft.details, ...draftSummary(pedido, query.result.itens), snapshotRevision: snapshotRevision + 1 },
+        updated_at: new Date().toISOString(),
+      },
+    });
+  if (updated?.[0]?.id === draft.id) return reuse(true);
+
+  const current = await supabaseFetch(draftUrl + '&select=order_snapshot&limit=1');
+  if (current?.[0]?.order_snapshot?.sourceRequestId === query.id) return reuse(false);
+  throw invalid('O rascunho mudou enquanto esta consulta era processada. Consulte o SIC novamente.', 409);
 }
 exports.handler = async (event) => {
   try {
@@ -102,13 +150,9 @@ exports.handler = async (event) => {
       order_number: String(orderNumber), client_name: clientName,
       sale_date: null, // Avoid timezone conversion of Firebird dates until canonicalized.
       status: 'rascunho', warranty_blocked: true, created_by: authUser.id,
-      order_snapshot: { pedidoCompleto: pedido, itens, validacao, sourceRequestId: query.id,
-        enderecosEntrega: query.result.enderecosEntrega || [],
-        enderecoCadastralEntrega: query.result.enderecoCadastralEntrega || null },
+      order_snapshot: makeSnapshot(query),
       details: {
-        material: itens.length === 1 ? String(itens[0].descricao) : itens.length + ' itens do SIC',
-        quantity: itens.length === 1 && Number.isFinite(num(itens[0].quantidade))
-          ? num(itens[0].quantidade) : null,
+        ...draftSummary(pedido, itens),
         draftOnly: true, eligibilityApproved: false, legalDocumentApproved: false,
         source: 'SIC_SUPRASYS',
         ...(isV2 ? { financialV2: true, acceptanceEnabled: false } : {}),
