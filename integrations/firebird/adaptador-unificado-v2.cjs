@@ -226,6 +226,8 @@ function consolidarPedido(resposta, v2) {
     const pedido = {
         ...antigo,
 
+        tipoVendaCodigo: String(v2.pedido.TIPOV ?? '').trim() || antigo.tipoVendaCodigo,
+
         dataEntrega: v2.datas.entrega,
 
         itens,
