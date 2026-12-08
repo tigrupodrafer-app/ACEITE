@@ -34,7 +34,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 state=$(docker inspect -f '{{.State.Running}}|{{.Config.Image}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.RestartPolicy.Name}}|{{.HostConfig.ReadonlyRootfs}}|{{len .Mounts}}|{{.Config.WorkingDir}}' "$name")
-if [[ $state != 'true|api-firebird-empresa:0.1|host|unless-stopped|false|0|/usr/src/app' ]]; then
+if [[ ! $state =~ ^true\|api-firebird-empresa:(0\.1|v2-[0-9a-f]{7})\|host\|unless-stopped\|false\|0\|/usr/src/app$ ]]; then
   echo 'A configuração ativa diverge da configuração verificada. Publicação interrompida.' >&2
   exit 1
 fi
@@ -56,12 +56,18 @@ const source = fs.readFileSync(0,"utf8");
 const marker = "require(\x27./rotas_pedido\x27)(app, pool);";
 const auth = source.indexOf("chaveConfere(req.header");
 if (source.split(marker).length !== 2 || auth < 0 || auth > source.indexOf(marker) ||
-    source.includes("registerAcceptanceV2") || !/process\.env\.(?:API_PORT|PORT)\b/.test(source)) {
+    !/process\.env\.(?:API_PORT|PORT)\b/.test(source)) {
   console.error("Index ativo sem o registro, a autenticação ou a configuração de porta esperada.");
   process.exit(1);
 }
-process.stdout.write(source.replace(marker, marker +
-  "\nrequire(\x27./aceite-v2-source.cjs\x27).registerAcceptanceV2(app, pool);"));
+const registration = "\nrequire(\x27./aceite-v2-source.cjs\x27).registerAcceptanceV2(app, pool);";
+if (source.includes("registerAcceptanceV2") &&
+    source.split(marker + registration).length !== 2) {
+  console.error("Registro V2 ativo fora do formato esperado.");
+  process.exit(1);
+}
+process.stdout.write(source.includes(marker + registration) ? source :
+  source.replace(marker, marker + registration));
 ' < "$temp/build/index.js" > "$temp/build/index.new.js"
 mv "$temp/build/index.new.js" "$temp/build/index.js"
 
@@ -112,6 +118,8 @@ async function main() {
         x.validacao?.itensConferem !== true || x.validacao?.parcelasConferem !== true ||
         x.validacao?.aptoParaAceite !== false || x.enderecoEntrega?.status !== delivery ||
         x.observacoes?.status !== observations || x.metadados?.transacao?.mesmaTransacao !== true ||
+        (number === 345218 && (!/IZ[ÍI]DIO/i.test(x.enderecoEntrega?.dados?.logradouro ?? "") ||
+          x.enderecoEntrega?.candidatos?.some(c => c.dados?.logradouro?.includes("\uFFFD")))) ||
         !Array.isArray(x.pcp?.especificacoes) || !x.pcp.especificacoes.length) {
       throw Error("Resposta V2 fora do contrato para o pedido " + number);
     }
