@@ -26,7 +26,10 @@ test('modal acompanha todo o ciclo SIC incluindo erro e timeout',()=>{
  assert.match(code,/180000/);
  assert.match(code,/failures>=3/);
  assert.match(code,/setLoadingPhase\(null\)/);
- assert.match(code,/pollingBusy\.current/);
+ assert.match(code,/window\.setTimeout\(poll,/);
+ assert.match(code,/window\.clearTimeout\(timer\)/);
+ assert.match(code,/\[request\?\.requestId,isWaitingForSic\]/);
+ assert.doesNotMatch(code,/setInterval\([^\n]*poll/);
 });
 
 test('geracao do link apresenta progresso e erro visivel',()=>{

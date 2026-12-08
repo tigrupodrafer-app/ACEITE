@@ -154,7 +154,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [elapsed,setElapsed]=useState(0);
  const startedAt=useRef(Date.now());
  const querySequence=useRef(0);
- const pollingBusy=useRef(false);
+ const isWaitingForSic=['pending','processing'].includes(request?.status);
  useEffect(()=>{
   if(!loadingPhase||loadingPhase==='erro')return;
   const timer=window.setInterval(()=>setElapsed(Math.floor((Date.now()-startedAt.current)/1000)),1000);
@@ -217,15 +217,22 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   finally{if(seq===querySequence.current)setWorking(false);}
  }
  useEffect(()=>{
-  if(!request?.requestId||!['pending','processing'].includes(request.status))return;
+  if(!request?.requestId||!isWaitingForSic)return;
   const seq=querySequence.current;
   let active=true;
   let failures=0;
+  let attempts=0;
+  let timer;
+  const schedule=()=>{
+   const remaining=180000-(Date.now()-startedAt.current);
+   const delay=attempts===0?6000:attempts<3?10000:15000;
+   timer=window.setTimeout(poll,Math.min(delay,Math.max(0,remaining)));
+  };
   const poll=async()=>{
-   if(!active||pollingBusy.current)return;
-   pollingBusy.current=true;
+   if(!active||seq!==querySequence.current)return;
+   attempts++;
    try{
-    if(Date.now()-startedAt.current>180000){
+    if(Date.now()-startedAt.current>=180000){
      failLoad('O servidor demorou além de 3 minutos. Verifique o conector SIC e tente uma nova consulta.');
      setRequest(r=>r&&({...r,status:'timeout'}));
      return;
@@ -242,20 +249,23 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
     }else if(['pending','processing'].includes(r.status)){
      setRequest({requestId:r.requestId,status:r.status});
      setLoadingPhase(r.status);
-    }else failLoad('O conector retornou um estado não reconhecido.');
+     schedule();
+    }else{
+     setRequest({requestId:request.requestId,status:'failed'});
+     failLoad('O conector retornou um estado não reconhecido.');
+    }
    }catch(e){
     if(!active||seq!==querySequence.current)return;
     failures++;
     if(failures>=3){
      setRequest(r=>r&&({...r,status:'failed'}));
      failLoad('A conexão com o SIC falhou após três tentativas. '+(e.message||''));
-    }
-   }finally{pollingBusy.current=false;}
+    }else schedule();
+   }
   };
-  void poll();
-  const timer=window.setInterval(()=>void poll(),3000);
-  return()=>{active=false;window.clearInterval(timer);};
- },[request?.requestId,request?.status]);
+  schedule();
+  return()=>{active=false;window.clearTimeout(timer);};
+ },[request?.requestId,isWaitingForSic]);
  const issueV2Link=async()=>{
   if(!canIssueV2Link)return;
   setLinkBusy(true);setLinkError('');
