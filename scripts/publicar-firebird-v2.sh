@@ -114,7 +114,7 @@ async function main() {
     const r = await get("/api/v2/pedido/" + number + "/aceite", {"x-api-key": key});
     if (!r.ok) throw Error("Consulta V2 retornou HTTP " + r.status);
     const x = await r.json();
-    if (x.pedido?.PEDIDO !== number || x.validacao?.totalPedido !== total ||
+    if (x.pedido?.PEDIDO !== number || x.pedido?.TIPOV !== "V" || x.validacao?.totalPedido !== total ||
         x.validacao?.itensConferem !== true || x.validacao?.parcelasConferem !== true ||
         x.validacao?.aptoParaAceite !== false || x.enderecoEntrega?.status !== delivery ||
         x.observacoes?.status !== observations || x.metadados?.transacao?.mesmaTransacao !== true ||
