@@ -413,6 +413,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
     {!isV2Order&&status?.state==='pendente'&&status?.orderStatus==='aguardando_aceite_pedido'&&<button disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="bg-slate-900 text-white rounded px-4 py-3 disabled:opacity-50">Gerar novo link do cliente</button>}
     {!isV2Order&&status?.state==='link_ativo'&&!customerLink&&<div className="space-y-2"><p className="text-sm">Já existe um link ativo. O emissor pode recuperá-lo sem alterar o prazo original.</p><button type="button" disabled={linkBusy||order.validacao?.financeiroV2===true} onClick={resumeLink} className="border rounded px-4 py-2 disabled:opacity-50">Recuperar link ativo</button></div>}
     <p><strong>Status:</strong> {simpleStatus[status?.state]||status?.state||'Consultando...'}</p>
+    {status?.issuedByAnotherUser&&<p role="status" className="text-amber-800">O aceite já foi gerado por outro usuário.</p>}
     {customerLink&&status?.state==='link_ativo'&&Date.parse(status.latestLink?.expiresAt)>Date.now()&&<div className="flex flex-wrap gap-2">
      <label className="w-full flex flex-col gap-1 text-sm font-medium">Link do cliente<input className="w-full border rounded px-3 py-2 font-mono text-xs" readOnly value={customerLink} onFocus={e=>e.target.select()}/></label>
      <p className="w-full text-sm text-slate-600">Válido até {new Date(status.latestLink.expiresAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</p>

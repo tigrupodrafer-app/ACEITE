@@ -398,6 +398,7 @@ export default function VendorWorkflow(){
      <button type="button" onClick={()=>void refreshStatus(number)} className="border rounded px-3 py-2 inline-flex gap-2 items-center"><RefreshCw className="w-4 h-4"/>Verificar aceite</button>
     </div>
     <div className="text-sm"><p><strong>Status:</strong> {simpleStatus[status?.state]||status?.state||'Consultando...'}</p>
+    {status?.issuedByAnotherUser&&<p role="status" className="text-amber-800">O aceite já foi gerado por outro usuário.</p>}
      {status?.acceptances?.map(a=><p key={a.id} className="mt-2">Assinado: {field(a.signerName)} — {date(a.acceptedAt)} — SHA-256: <code className="break-all">{a.signatureSha256}</code></p>)}
     </div>
     <div className="border-t pt-3 space-y-2">
