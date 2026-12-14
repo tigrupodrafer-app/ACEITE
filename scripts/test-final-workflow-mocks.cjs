@@ -110,7 +110,11 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
  const snapshot={sourceRequestId:id,pedidoCompleto:{numero:350980,empresa:6,liberado:'S',
   nomeEmpresa:'Drafer',tipoVenda:'Venda',cliente:{nome:'Cliente Teste'},
   valores:{subtotal:530.10,total:551.41,totalEfetivo:551.41},itens:[item],
-  cobranca:{parcelas:[{PARCELA:1,VALOR:551.41}]},enderecoEntregaResolucao:{},observacoes:{texto:null},
+  cobranca:{parcelas:[{PARCELA:1,VALOR:551.41}]},enderecoEntregaResolucao:{
+   status:'VINCULADO_AO_PEDIDO',confirmado:true,fonte:'ARQCADEND',
+   dados:{logradouro:'Rua Teste',cidade:'Osvaldo Cruz',uf:'SP'},
+   candidatos:[{origem:'ARQCADEND',dados:{logradouro:'Rua Teste',cidade:'Osvaldo Cruz',uf:'SP'}}],
+  },observacoes:{texto:null},
   pcp:{interno:true}},itens:[item],validacao:{valido:true,financeiroV2:true,
   identidadeConferida:true,itensConferem:true,parcelasConferem:true,aptoParaAceite:false,pendencias:[]}};
  const order={id,created_by:id,status:'rascunho',origin:'SIC_SUPRASYS',order_number:'350980',
@@ -134,20 +138,20 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
   if(url.includes('/aceite_legal_versions?'))return [{id}];
   if(url.includes('/aceite_audit_events?'))return [{actor_id:id,metadata:{manualReview:true,
    sourceRequestId:id,snapshotSha256:createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),
-   snapshotRevision:1,deliveryAddress:'',selectedAddress:'Rua Teste, SP',deliverySelection:{origem:'V2'},
+   snapshotRevision:1,deliveryAddress:'',selectedAddress:'Rua Teste, Osvaldo Cruz, SP',deliverySelection:{origem:'V2'},
    companyId:6,orderNumber:350980}}];
   if(url.endsWith('/aceite_ativar_pedido_atomico')){
    assert.equal(opts.body.p_actor_id,id);
    order.status='aguardando_aceite_pedido';
    Object.assign(order.details,{draftOnly:false,eligibilityApproved:true,legalDocumentApproved:true,
-    mirrorComplete:true,acceptanceEnabled:true,verifiedBy:id,deliveryAddress:'Rua Teste, SP',
+    mirrorComplete:true,acceptanceEnabled:true,verifiedBy:id,deliveryAddress:'Rua Teste, Osvaldo Cruz, SP',
     legalVersion:legal.version,legalSha256:legalHash});
    return {activated:true,acceptanceEnabled:true};
   }
   if(url.endsWith('/aceite_emitir_token_atomico')){
    assert.equal(opts.body.p_owner,id);
    token={id,order_id:id,level:1,expires_at:opts.body.p_expires_at,v2_snapshot:snapshot,
-    v2_delivery_address:'Rua Teste, SP',v2_snapshot_revision:'1',v2_legal_sha256:legalHash};
+    v2_delivery_address:'Rua Teste, Osvaldo Cruz, SP',v2_snapshot_revision:'1',v2_legal_sha256:legalHash};
    return {issued:true};
   }
   if(url.includes('/aceite_tokens?'))return token?[token]:[];
@@ -176,7 +180,15 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
  process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY=randomBytes(32).toString('base64');
  const activated=await activate(post({orderId:id,confirmed:true}));
  assert.equal(activated.statusCode,200,activated.body);
- const created=await handler('issue-acceptance-link',db)(post({orderId:id}));
+ const issue=handler('issue-acceptance-link',db);
+ const confirmedAddress=order.details.deliveryAddress;
+ order.details.deliveryAddress='Rua Divergente, Osvaldo Cruz, SP';
+ const blocked=await issue(post({orderId:id}));
+ assert.equal(blocked.statusCode,409,blocked.body);
+ assert.equal(JSON.parse(blocked.body).error,'Endereço divergente do cadastrado no pedido');
+ assert.equal(token,undefined);
+ order.details.deliveryAddress=confirmedAddress;
+ const created=await issue(post({orderId:id}));
  assert.equal(created.statusCode,201,created.body);
  const raw=JSON.parse(created.body).token;
  const publicOrder=handler('public-order',db);
@@ -187,7 +199,7 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
  assert.equal(publicResult.signingEnabled,true);
  assert.equal(publicResult.mirror.totals.total,551.41);
  assert.equal(publicResult.mirror.installments[0].amount,551.41);
- assert.equal(publicResult.mirror.order.deliveryAddress,'Rua Teste, SP');
+ assert.equal(publicResult.mirror.order.deliveryAddress,'Rua Teste, Osvaldo Cruz, SP');
  assert.equal(publicResult.mirror.pcp,undefined);
  const {crc32,deflateSync}=require('node:zlib');
  const pngChunk=(type,data)=>{
