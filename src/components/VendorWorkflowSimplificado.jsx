@@ -143,9 +143,14 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [manualDeliverySelection,setDeliverySelection]=useWorkspaceState('deliverySelection',null);
  const automaticDelivery=order?.validacao?.financeiroV2===true&&request?.requestId
   ? linkedDelivery.resolveSicDelivery(order.pedidoCompleto?.enderecoEntregaResolucao):null;
+ const principalDelivery=order?.validacao?.financeiroV2===true&&!automaticDelivery
+  ? linkedDelivery.resolvePrincipalDelivery(order.pedidoCompleto?.enderecoEntregaResolucao):null;
+ const principalConfirmed=principalDelivery&&request?.requestId&&
+  manualDeliverySelection?.principalConfirmed===true&&manualDeliverySelection.origem==='V2'&&manualDeliverySelection.requestId===request.requestId&&
+  manualDeliverySelection.candidateIndex===principalDelivery.candidateIndex;
  const deliverySelection=automaticDelivery
   ? {origem:'V2',candidateIndex:automaticDelivery.candidateIndex,requestId:request.requestId,automatic:true}
-  : manualDeliverySelection;
+  : order?.validacao?.financeiroV2===true ? (principalConfirmed ? manualDeliverySelection : null) : manualDeliverySelection;
  const [legalBusy,setLegalBusy]=useState(false);
  const [working,setWorking]=useState(false);
  const [error,setError]=useState('');
@@ -384,15 +389,14 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
      {order.validacao?.financeiroV2===true?automaticDelivery?<div className="border rounded p-3">
        <p className="font-semibold">Endereço de entrega vinculado pelo SIC</p>
        <p>{linkedDelivery.formatDeliveryAddress(automaticDelivery.address)}</p>
-      </div>:<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
-       <legend>Selecione e confira o endereço de entrega</legend>
-       {(order.pedidoCompleto.enderecoEntregaResolucao?.candidatos||[]).map((candidate,index)=>{
-        const d=candidate?.dados;
-        const complete=!!(d?.logradouro?.trim()&&d?.cidade?.trim()&&d?.uf?.trim());
-        return <label key={index} className="flex gap-2 items-start"><input type="radio" name="delivery-v2" disabled={!complete} checked={deliverySelection?.origem==='V2'&&deliverySelection?.requestId===request?.requestId&&deliverySelection?.candidateIndex===index} onChange={()=>setDeliverySelection({origem:'V2',candidateIndex:index,requestId:request.requestId})}/><span>{[d?.descricaoLocal,d?.logradouro,d?.numero,d?.bairro,d?.cidade,d?.uf,d?.cep,d?.complemento].filter(Boolean).join(', ')}{!complete?' — endereço incompleto':''}</span></label>;
-       })}
-       {!order.pedidoCompleto.enderecoEntregaResolucao?.candidatos?.length&&<p>Nenhum candidato de entrega disponível.</p>}
-      </fieldset>:<SeletorEnderecoEntrega pedidoNumero={request?.requestId}
+      </div>:principalDelivery?<fieldset disabled={linkBusy} className="border rounded p-3 space-y-2">
+       <legend>Endereço principal do cliente</legend>
+       <p>{linkedDelivery.formatDeliveryAddress(principalDelivery.address)}</p>
+       <label className="flex gap-2 items-start">
+        <input type="checkbox" checked={Boolean(principalConfirmed)} onChange={event=>setDeliverySelection(event.target.checked?{origem:'V2',candidateIndex:principalDelivery.candidateIndex,requestId:request?.requestId,principalConfirmed:true}:null)}/>
+        <span>Conferi no SIC que este é o endereço de entrega do pedido</span>
+       </label>
+      </fieldset>:<p role="status">O SIC não confirmou um endereço de entrega e o cadastro principal não pode ser usado. Confira o pedido no SIC.</p>:<SeletorEnderecoEntrega pedidoNumero={request?.requestId}
        opcoes={order.enderecosEntrega||order.pedidoCompleto.enderecosEntrega||[]}
        cadastral={order.enderecoCadastralEntrega||order.pedidoCompleto.enderecoCadastralEntrega||null}
        initialSelection={deliverySelection} disabled={linkBusy} onSelectionChange={setDeliverySelection}/>}

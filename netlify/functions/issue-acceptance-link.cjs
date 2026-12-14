@@ -1,6 +1,6 @@
 'use strict';
 const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
-const {resolveSicDelivery,formatDeliveryAddress}=require('../../src/lib/sicLinkedDelivery.cjs');
+const {resolveSicDelivery,resolvePrincipalDelivery,formatDeliveryAddress}=require('../../src/lib/sicLinkedDelivery.cjs');
 const {projectV2}=require('./_lib/public-mirror-v2.cjs');
 // Issue a one-time customer link only after all gates have been approved.
 // This endpoint never approves a legal version or marks an SIC draft as eligible.
@@ -70,7 +70,7 @@ exports.handler=async(event)=>{
   const ciphertext=[iv,cipher.getAuthTag(),encrypted].map(b=>b.toString('base64')).join('.');
   const expiresAt=new Date(Date.now()+48*60*60*1000).toISOString();
   if(isV2){
-   const linked=resolveSicDelivery(p.enderecoEntregaResolucao);
+   const linked=resolveSicDelivery(p.enderecoEntregaResolucao)||resolvePrincipalDelivery(p.enderecoEntregaResolucao);
    if(!linked)throw invalid('O SIC não confirmou o endereço de entrega cadastrado no pedido',409);
    if(o.details.deliveryAddress!==formatDeliveryAddress(linked.address))
     throw invalid('Endereço divergente do cadastrado no pedido',409);

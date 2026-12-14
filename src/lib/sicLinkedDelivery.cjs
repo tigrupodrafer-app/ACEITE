@@ -18,6 +18,21 @@ function resolveSicDelivery(resolution) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+function resolvePrincipalDelivery(resolution) {
+  if (!['PRINCIPAL_AGUARDANDO_CONFIRMACAO', 'LOCAL_ENTREGA_REQUER_CONFERENCIA'].includes(resolution?.status) ||
+      resolution.confirmado !== false || resolution.fonte != null || resolution.dados != null ||
+      !Array.isArray(resolution.candidatos) ||
+      resolution.candidatos.some(candidate => candidate?.origem === 'ARQES13_ENDERECO')) return null;
+  const matches = resolution.candidatos.flatMap((candidate, candidateIndex) =>
+    candidate?.origem === 'CAD_CADASTRO' ? [{candidateIndex, address: candidate.dados}] : []);
+  if (matches.length !== 1) return null;
+  const [principal] = matches;
+  const address = principal.address;
+  const fields = ['logradouro', 'numero', 'bairro', 'cidade', 'uf', 'cep'];
+  return fields.every(field => String(address?.[field] ?? '').trim() &&
+    !String(address[field]).includes('\uFFFD')) && /^[A-Z]{2}$/.test(address.uf) ? principal : null;
+}
+
 function formatDeliveryAddress(address) {
   return ['logradouro', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'complemento']
     .map(field => String(address?.[field] ?? '').trim()).filter(Boolean).join(', ');
@@ -33,4 +48,4 @@ function deliveryForMirror(order, selection, requestId) {
     'Aguardando seleção do endereço';
 }
 
-module.exports = {resolveSicDelivery, formatDeliveryAddress, deliveryForMirror};
+module.exports = {resolveSicDelivery, resolvePrincipalDelivery, formatDeliveryAddress, deliveryForMirror};

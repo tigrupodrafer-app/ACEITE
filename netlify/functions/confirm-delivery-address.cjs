@@ -4,7 +4,7 @@
 const {createHash}=require('node:crypto');
 const {validateV2}=require('./_lib/sic-v2-validation.cjs');
 const {respond,requireStaff,supabaseFetch,onlyMethod,handleError}=require('./_lib/backend.cjs');
-const {resolveSicDelivery,formatDeliveryAddress}=require('../../src/lib/sicLinkedDelivery.cjs');
+const {resolveSicDelivery,resolvePrincipalDelivery,formatDeliveryAddress}=require('../../src/lib/sicLinkedDelivery.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid=(message,statusCode=422)=>Object.assign(new Error(message),{statusCode});
 const canonical=value=>JSON.stringify(value);
@@ -49,9 +49,14 @@ exports.handler=async event=>{
       typeof d.cidade!=='string'||!d.cidade.trim()||typeof d.uf!=='string'||!d.uf.trim())
     throw invalid('Candidato de entrega incompleto',409);
    const linked=resolveSicDelivery(p.enderecoEntregaResolucao);
-   if(!linked)throw invalid('O SIC não confirmou o endereço de entrega cadastrado no pedido',409);
-   if(formatDeliveryAddress(d)!==formatDeliveryAddress(linked.address))
+   const expected=linked||resolvePrincipalDelivery(p.enderecoEntregaResolucao);
+   if(!expected)throw invalid('O SIC não confirmou o endereço de entrega cadastrado no pedido',409);
+   if(formatDeliveryAddress(d)!==formatDeliveryAddress(expected.address))
     throw invalid('Endereço divergente do cadastrado no pedido',409);
+   if(!linked&&expected.candidateIndex!==selected.candidateIndex)
+    throw invalid('Endereço divergente do cadastrado no pedido',409);
+   if(!linked&&selected.principalConfirmed!==true)
+    throw invalid('Confirme no SIC o endereço principal do cliente',409);
    if(automatic&&linked?.candidateIndex!==selected.candidateIndex)
     throw invalid('Endereco automatico sem vinculo inequivoco no SIC',409);
    trusted={endereco:d.logradouro,numero:d.numero,bairro:d.bairro,cidade:d.cidade,uf:d.uf,cep:d.cep,complemento:d.complemento};
