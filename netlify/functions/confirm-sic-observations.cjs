@@ -31,7 +31,7 @@ exports.handler=async event=>{
    throw invalid('Observacoes SIC indisponiveis',409);
   if(typeof obs.texto!=='string'&&obs.texto!==null)
    throw invalid('Formato de observacoes invalido',409);
-  if(!obs.texto?.trim()&&obs.status!=='SEM_REGISTRO_NA_CHAVE')
+  if(!obs.texto?.trim()&&!['SEM_REGISTRO_NA_CHAVE','SEM_TEXTO_NA_CHAVE'].includes(obs.status))
    throw invalid('Ausencia de texto nao confirmada pelo SIC',409);
   const sourceRequestId=o.order_snapshot?.sourceRequestId;
   if(!UUID.test(sourceRequestId||''))throw invalid('Consulta SIC sem origem verificavel',409);
