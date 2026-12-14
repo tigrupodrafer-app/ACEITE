@@ -4,7 +4,7 @@
 const {createHash}=require('node:crypto');
 const {validateV2}=require('./_lib/sic-v2-validation.cjs');
 const {respond,requireStaff,supabaseFetch,onlyMethod,handleError}=require('./_lib/backend.cjs');
-const {resolveSicDelivery}=require('../../src/lib/sicLinkedDelivery.cjs');
+const {resolveSicDelivery,formatDeliveryAddress}=require('../../src/lib/sicLinkedDelivery.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid=(message,statusCode=422)=>Object.assign(new Error(message),{statusCode});
 const canonical=value=>JSON.stringify(value);
@@ -32,7 +32,7 @@ exports.handler=async event=>{
   if(!selected||(!isV2&&!['ARQCADEND','ARQCAD'].includes(selected.origem)))
    throw invalid('Selecione explicitamente o endereco de entrega',422);
   const automatic=selected.automatic===true;
-  if(automatic&&(!isV2||resolveSicDelivery(p.enderecoEntregaResolucao)?.candidateIndex!==selected.candidateIndex))
+  if(automatic&&!isV2)
    throw invalid('Endereco automatico sem vinculo inequivoco no SIC',409);
   const registered=Array.isArray(o.order_snapshot?.enderecosEntrega)
     ?o.order_snapshot.enderecosEntrega:[];
@@ -48,6 +48,12 @@ exports.handler=async event=>{
    if(!d||typeof d.logradouro!=='string'||!d.logradouro.trim()||
       typeof d.cidade!=='string'||!d.cidade.trim()||typeof d.uf!=='string'||!d.uf.trim())
     throw invalid('Candidato de entrega incompleto',409);
+   const linked=resolveSicDelivery(p.enderecoEntregaResolucao);
+   if(!linked)throw invalid('O SIC não confirmou o endereço de entrega cadastrado no pedido',409);
+   if(formatDeliveryAddress(d)!==formatDeliveryAddress(linked.address))
+    throw invalid('Endereço divergente do cadastrado no pedido',409);
+   if(automatic&&linked?.candidateIndex!==selected.candidateIndex)
+    throw invalid('Endereco automatico sem vinculo inequivoco no SIC',409);
    trusted={endereco:d.logradouro,numero:d.numero,bairro:d.bairro,cidade:d.cidade,uf:d.uf,cep:d.cep,complemento:d.complemento};
   }else if(selected.origem==='ARQCADEND'){
    const seq=Number(selected.sequencia);
