@@ -3,6 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const path = require('node:path');
+const {createHash}=require('node:crypto');
+const legal=require('../src/lib/legalTermLegacy.json');
+const legalSha256=createHash('sha256').update(JSON.stringify(legal)).digest('hex');
 
 const target = path.resolve(__dirname,'../netlify/functions/public-order.cjs');
 const backendPath = path.resolve(__dirname,'../netlify/functions/_lib/backend.cjs');
@@ -35,7 +38,7 @@ const baseOrder={
   id:orderId,order_number:'352488',client_name:'Cliente',
   status:'aguardando_aceite_pedido',origin:'SIC_SUPRASYS',
   sic_company_id:1,sic_order_number:352488,
-  details:{legalDocumentApproved:true,eligibilityApproved:true},
+  details:{legalDocumentApproved:true,eligibilityApproved:true,legalVersion:legal.version,legalSha256},
   order_snapshot:{
     pedidoCompleto:{numero:352488,empresa:1,liberado:'S',valores:{total:100},cliente:{nome:'Cliente'}},
     itens:[{descricao:'Produto',valorTotal:100}],
