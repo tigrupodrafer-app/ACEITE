@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import SignatureCapture from '@/components/SignatureCapture';
-import { LEGAL_SECTIONS, LEGAL_CONSENT, LEGAL_TITLE } from '@/lib/legalTermRevised';
+import legacyLegal from '@/lib/legalTermLegacy.json';
 import { AlertTriangle, ChevronDown, ChevronUp, FileText, Loader2 } from 'lucide-react';
 
 
@@ -21,6 +21,7 @@ export default function PublicAcceptance() {
   const [result, setResult] = useState({ loading: true, order: null, error: '' });
   const [expanded, setExpanded] = useState([]);
   const [consents, setConsents] = useState([false, false, false]);
+  const legalTerm = result.order?.legalTerm ?? legacyLegal;
   const allConfirmed = consents.every(Boolean);
   const [signerName,setSignerName] = useState('');
   const [signature,setSignature] = useState(null);
@@ -120,8 +121,8 @@ export default function PublicAcceptance() {
           </>}
         </section>}
         {result.order && <section className="mt-6 space-y-3">
-          <div className="flex items-center justify-between"><h2 className="font-semibold text-lg">{LEGAL_TITLE} — 13 tópicos</h2><button type="button" className="border rounded px-3 py-2 text-sm" onClick={()=>setExpanded(expanded.length===13?[]:Array.from({length:13},(_,i)=>i))}>{expanded.length===13?'Recolher todos':'Expandir todos'}</button></div>
-          {LEGAL_SECTIONS.map((section,i)=><div key={i} className="border rounded-lg">
+          <div className="flex items-center justify-between"><h2 className="font-semibold text-lg">{legalTerm.title} — 13 tópicos</h2><button type="button" className="border rounded px-3 py-2 text-sm" onClick={()=>setExpanded(expanded.length===13?[]:Array.from({length:13},(_,i)=>i))}>{expanded.length===13?'Recolher todos':'Expandir todos'}</button></div>
+          {legalTerm.sections.map((section,i)=><div key={i} className="border rounded-lg">
             <button type="button" className="w-full flex justify-between items-center text-left p-3 font-medium" aria-expanded={expanded.includes(i)} onClick={()=>setExpanded(v=>v.includes(i)?v.filter(x=>x!==i):[...v,i])}><span>{i+1}. {section[0]}</span>{expanded.includes(i)?<ChevronUp size={18}/>:<ChevronDown size={18}/>}</button>
             {expanded.includes(i)&&<div className="border-t p-3 text-sm text-slate-700">{section[1].map((paragraph,j)=><p key={j} className="mb-2 last:mb-0">{paragraph}</p>)}</div>}
           </div>)}
@@ -134,7 +135,7 @@ export default function PublicAcceptance() {
         </section>}
         {result.order && <section className="mt-6 border-t pt-4 space-y-3">
           <h2 className="font-semibold text-lg">Declaração de conferência e aceite</h2>
-          {LEGAL_CONSENT.map((text,i)=><label key={i} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1" checked={consents[i]} onChange={event=>setConsents(old=>old.map((v,j)=>j===i?event.target.checked:v))}/><span>{text}</span></label>)}
+          {legalTerm.consent.map((text,i)=><label key={i} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1" checked={consents[i]} onChange={event=>setConsents(old=>old.map((v,j)=>j===i?event.target.checked:v))}/><span>{text}</span></label>)}
           {receipt ? <div role="status" className="bg-green-50 border border-green-300 rounded p-4">
             <strong>Aceite registrado.</strong><p>Protocolo: {receipt.acceptanceId}</p>
             <p>Data/hora: {new Date(receipt.acceptedAt).toLocaleString('pt-BR')}</p>

@@ -4,10 +4,9 @@ const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
 // The transactional RPC is mandatory: no partial acceptance or token reuse.
 const {isIP}=require('node:net');
 const {createHash} = require('node:crypto');
-const legal = require('../../src/lib/legalTermRevised.json');
+const {legalForOrder}=require('./_lib/legal-version.cjs');
 const {validateConsents} = require('./_lib/acceptance-consent.cjs');
 const {respond,supabaseFetch,sha256,getSecretConfig,handleError,onlyMethod} = require('./_lib/backend.cjs');
-const legalHash = createHash('sha256').update(JSON.stringify(legal),'utf8').digest('hex');
 const invalid=(message,statusCode=422)=>Object.assign(new Error(message),{statusCode});
 const MAX_BODY=180000;
 function parseSignature(input) {
@@ -49,6 +48,9 @@ exports.handler=async(event)=>{
        String(p?.numero)!==String(order.sic_order_number)||
        Number(p?.empresa)!==Number(order.sic_company_id)||
        !Array.isArray(snap.itens)||!snap.itens.length) throw invalid('Pedido nao homologado para assinatura',409);
+  const legalVersion=legalForOrder(order?.details);
+    if(!legalVersion)throw invalid('Versão do termo indisponível para este pedido',409);
+  const {legal,legalHash}=legalVersion;
     if(isV2){
       const evidence=await supabaseFetch('/rest/v1/aceite_tokens?id=eq.'+token.id+
         '&select=v2_snapshot,v2_delivery_address,v2_snapshot_revision,v2_legal_sha256&limit=1');

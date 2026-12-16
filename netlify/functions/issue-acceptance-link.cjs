@@ -4,11 +4,10 @@ const {resolveSicDelivery,resolvePrincipalDelivery,formatDeliveryAddress}=requir
 const {projectV2}=require('./_lib/public-mirror-v2.cjs');
 // Issue a one-time customer link only after all gates have been approved.
 // This endpoint never approves a legal version or marks an SIC draft as eligible.
-const {randomBytes,createHash,createCipheriv,createDecipheriv} = require('node:crypto');
-const legal = require('../../src/lib/legalTermRevised.json');
+const {randomBytes,createCipheriv,createDecipheriv} = require('node:crypto');
+const {legalForOrder}=require('./_lib/legal-version.cjs');
 const {respond,requireStaff,supabaseFetch,sha256,onlyMethod,handleError} = require('./_lib/backend.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const legalHash=createHash('sha256').update(JSON.stringify(legal)).digest('hex');
 const invalid=(message,statusCode=409)=>Object.assign(new Error(message),{statusCode});
 exports.handler=async(event)=>{
  try {
@@ -20,6 +19,9 @@ exports.handler=async(event)=>{
   const rows=await supabaseFetch('/rest/v1/aceite_orders?id=eq.'+body.orderId+
     '&select=id,created_by,origin,status,order_snapshot,details,sic_order_number,sic_company_id&limit=1');
   const o=rows?.[0],s=o?.order_snapshot,p=s?.pedidoCompleto;
+  const legalVersion=legalForOrder(o?.details);
+  if(!legalVersion)throw invalid('Versão do termo indisponível para este pedido',409);
+  const {legal,legalHash}=legalVersion;
   const isV2=s?.validacao?.financeiroV2!==undefined||p?.enderecoEntregaResolucao!==undefined;
   if(isV2 && !(process.env.ACCEPTANCE_V2_ENABLED === 'true')) throw invalid('Espelho V2 em homologacao. Operacao nao liberada.',409);
   if(!o||o.origin!=='SIC_SUPRASYS'||o.status!=='aguardando_aceite_pedido'||

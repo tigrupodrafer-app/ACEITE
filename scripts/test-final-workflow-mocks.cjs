@@ -49,10 +49,14 @@ test('ativacao usa RPC atomica e nao PATCH direto',async()=>{
  assert.equal(urls.filter(x=>x.includes('/rpc/')).length,1);
  assert.equal(urls.some(x=>x.includes('aceite_audit_events')),true);
 });
+const legacyTerm=require('../src/lib/legalTermLegacy.json');
+const legacyHash=createHash('sha256').update(JSON.stringify(legacyTerm)).digest('hex');
+const legacyFields={legalVersion:legacyTerm.version,legalSha256:legacyHash};
+
 test('link nao e emitido sem homologacao juridica',async()=>{
  let writes=0;
  const order={id,origin:'SIC_SUPRASYS',status:'aguardando_aceite_pedido',
-  details:{draftOnly:false,legalDocumentApproved:true,eligibilityApproved:true,mirrorComplete:true},
+  details:{...legacyFields,draftOnly:false,legalDocumentApproved:true,eligibilityApproved:true,mirrorComplete:true},
   sic_order_number:352488,sic_company_id:1,order_snapshot:{pedidoCompleto:{numero:352488,empresa:1,liberado:'S'},itens:[{descricao:'Produto'}],validacao:{valido:true}}};
  const h=handler('issue-acceptance-link',async(url,opts)=>{
   if(opts?.method==='POST')writes++;
@@ -66,7 +70,7 @@ test('link nao e emitido sem homologacao juridica',async()=>{
 test('link homologado usa RPC de emissao atomica',async()=>{
  const calls=[];
  const order={id,origin:'SIC_SUPRASYS',status:'aguardando_aceite_pedido',
-  details:{draftOnly:false,legalDocumentApproved:true,eligibilityApproved:true,mirrorComplete:true},
+  details:{...legacyFields,draftOnly:false,legalDocumentApproved:true,eligibilityApproved:true,mirrorComplete:true},
   sic_order_number:352488,sic_company_id:1,order_snapshot:{pedidoCompleto:{numero:352488,empresa:1,liberado:'S'},itens:[{descricao:'Produto'}],validacao:{valido:true}}};
  const h=handler('issue-acceptance-link',async(url,opts)=>{
   calls.push(url);
@@ -97,14 +101,14 @@ test('encaminhamento exige confirmacao expressa',async()=>{
  assert.equal(r.statusCode,422);
 });
 
-test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async t=>{
+for(const useLegacy of [false,true])test('fluxo web V2 preserva o termo '+(useLegacy?'original':'novo'),async t=>{
  const flag=process.env.ACCEPTANCE_V2_ENABLED;
  const key=process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY;
  t.after(()=>{
   if(flag===undefined)delete process.env.ACCEPTANCE_V2_ENABLED;else process.env.ACCEPTANCE_V2_ENABLED=flag;
   if(key===undefined)delete process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY;else process.env.ACCEPTANCE_LINK_ENCRYPTION_KEY=key;
  });
- const legal=require('../src/lib/legalTermRevised.json');
+ const legal=useLegacy?legacyTerm:require('../src/lib/legalTermRevised.json');
  const legalHash=createHash('sha256').update(JSON.stringify(legal)).digest('hex');
  const item={item:1,descricao:'Telha',valorTotal:530.10,valorTotalEfetivo:551.41};
  const snapshot={sourceRequestId:id,pedidoCompleto:{numero:350980,empresa:6,liberado:'S',
@@ -197,6 +201,7 @@ test('fluxo web V2 valida ativacao, emissao, espelho publico e assinatura',async
  assert.equal(published.statusCode,200,published.body);
  const {order:publicResult}=JSON.parse(published.body);
  assert.equal(publicResult.signingEnabled,true);
+ assert.deepEqual(publicResult.legalTerm,legal);
  assert.equal(publicResult.mirror.totals.total,551.41);
  assert.equal(publicResult.mirror.installments[0].amount,551.41);
  assert.equal(publicResult.mirror.order.deliveryAddress,'Rua Teste, Osvaldo Cruz, SP');

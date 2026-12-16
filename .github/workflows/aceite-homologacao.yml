@@ -4,6 +4,7 @@ on:
     branches:
       - 'work/aceite-integridade-espelho-20261119'
       - 'work/integracao-api-v2-20261127'
+      - 'work/aceite-ajustes-reuniao'
   workflow_dispatch:
 permissions:
   contents: read

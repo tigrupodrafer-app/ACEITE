@@ -5,11 +5,10 @@ const {isDeepStrictEqual}=require('node:util');
 const {createHash}=require('node:crypto');
 const {jsPDF}=require('jspdf');
 const {projectV2}=require('./_lib/public-mirror-v2.cjs');
-const legal=require('../../src/lib/legalTermRevised.json');
+const {legalForOrder}=require('./_lib/legal-version.cjs');
 const {respond,requireStaff,supabaseFetch,getSecretConfig,handleError}=require('./_lib/backend.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-const legalHash=sha(Buffer.from(JSON.stringify(legal)));
 const invalid=(message,statusCode=409)=>Object.assign(new Error(message),{statusCode});
 const BUCKET='aceite-privado';
 async function storage(path,method='GET',bytes){
@@ -24,7 +23,7 @@ async function storage(path,method='GET',bytes){
  }
  return method==='GET'?Buffer.from(await res.arrayBuffer()):null;
 }
-function buildPdf(order,a,signature){
+function buildPdf(order,a,signature,legal,legalHash){
  const p=order.order_snapshot?.pedidoCompleto,items=order.order_snapshot?.itens;
  if(!p||!Array.isArray(items)||!items.length||items.length>200||
     order.order_snapshot?.validacao?.valido!==true||
@@ -160,6 +159,9 @@ exports.handler=async event=>{
     throw invalid('Integridade do documento arquivado invalida');
    return respond(200,{documentId:existing.id,sha256:existing.file_sha256.trim(),created:false});
   }
+  const legalVersion=legalForOrder(order?.details);
+  if(!legalVersion)throw invalid('Versão do termo assinado indisponível');
+  const {legal,legalHash}=legalVersion;
   if(order.details?.legalDocumentApproved!==true||
      order.details?.eligibilityApproved!==true||
      order.details?.mirrorComplete!==true||
@@ -176,7 +178,7 @@ exports.handler=async event=>{
   const signature=await storage(a.signature_storage_path);
   if(signature.length>105000||signature.length<300||
      sha(signature)!==a.signature_sha256.trim())throw invalid('Integridade da assinatura invalida');
-  const pdf=buildPdf(order,a,signature);
+  const pdf=buildPdf(order,a,signature,legal,legalHash);
   if(pdf.length>4*1024*1024)throw invalid('PDF excede o tamanho permitido');
   const path='signed/'+id+'/'+a.id+'.pdf';
   await storage(path,'POST',pdf);

@@ -1,9 +1,7 @@
 'use strict';
 const {tokenMirrorV2}=require('./_lib/token-mirror-v2.cjs');
 const { respond, supabaseFetch, sha256, onlyMethod, handleError } = require('./_lib/backend.cjs');
-const {createHash}=require('node:crypto');
-const legal=require('../../src/lib/legalTermRevised.json');
-const legalHash=createHash('sha256').update(JSON.stringify(legal)).digest('hex');
+const {legalForOrder}=require('./_lib/legal-version.cjs');
 
 // Public mirror is served exclusively from a frozen, validated SIC snapshot.
 // Do not expose a raw snapshot: it can contain internal fields and unrelated PII.
@@ -75,6 +73,9 @@ exports.handler = async (event) => {
       return respond(404, { error: 'Aceite indisponível para este pedido' });
     }
     const d = order.details || {};
+  const legalVersion=legalForOrder(order?.details);
+    if(!legalVersion)return respond(404,{error:'Versão do termo indisponível para este pedido'});
+  const {legal,legalHash}=legalVersion;
     let mirror;
     if(order.order_snapshot?.validacao?.financeiroV2!==undefined ||
         order.order_snapshot?.pedidoCompleto?.enderecoEntregaResolucao!==undefined){
@@ -113,6 +114,7 @@ exports.handler = async (event) => {
         thickness: typeof d.thickness === 'string' ? d.thickness : '',
         level: item.level,
         mirror,
+        legalTerm: legal,
         mirrorComplete,
         signingEnabled: mirrorComplete && item.level === 1,
       },
