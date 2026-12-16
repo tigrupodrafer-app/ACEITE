@@ -45,7 +45,8 @@ test('envio exige link ativo e impressao exige assinatura integra',()=>{
  assert.match(code,/disabled=\{!canIssueV2Link\} onClick=\{issueV2Link\}/);
  assert.doesNotMatch(code,/Registrar conferência interna V2|Gerar ou recuperar link V2/);
  assert.match(code,/customerLink&&status\?\.state==='link_ativo'&&Date\.parse\(status\.latestLink\?\.expiresAt\)>Date\.now\(\)/);
- assert.match(code,/disabled=\{!whatsappNumber\(phone\)\}/);
+ assert.match(code,/<CustomerWhatsApp/);
+ assert.match(read('src/components/order/CustomerWhatsApp.jsx'),/disabled=\{!link\|\|!number\|\|!confirmed\}/);
  assert.match(code,/disabled=\{linkBusy\|\|!evidence\?\.signed\|\|!evidence\?\.signatureIntegrity\} onClick=\{printSigned\}/);
  assert.doesNotMatch(code,/signOrderByToken|aceite_tokens\?.*insert/);
 });

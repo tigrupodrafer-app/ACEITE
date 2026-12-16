@@ -1,5 +1,6 @@
 import React,{useEffect,useState,useRef,useContext,createContext} from 'react';
 import OrderLoadingModal from '@/components/OrderLoadingModal';
+import CustomerWhatsApp from '@/components/order/CustomerWhatsApp';
 import SeletorEnderecoEntrega from '@/components/order/SeletorEnderecoEntrega';
 import { LEGAL_SECTIONS, LEGAL_CONSENT, LEGAL_TITLE } from '@/lib/legalTermRevised';
 import piecePrice from '@/lib/sicEffectivePiecePrice.cjs';
@@ -117,11 +118,6 @@ function useWorkspaceState(key,initial){
  return [Object.prototype.hasOwnProperty.call(workspace,key)?workspace[key]:initial,
   next=>setWorkspace(prev=>({...prev,[key]:typeof next==='function'?next(Object.prototype.hasOwnProperty.call(prev,key)?prev[key]:initial):next}))];
 }
-const whatsappNumber=value=>{
- const digits=value.replace(/\D/g,'');
- return /^[1-9][0-9][2-9][0-9]{7,8}$/.test(digits)?'55'+digits:
- /^55[1-9][0-9][2-9][0-9]{7,8}$/.test(digits)?digits:'';
-};
 export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const {setWorkspace}=useContext(WorkspaceContext);
  useEffect(()=>{if(resetOnMount)setWorkspace({number:initialNumber});},[]);
@@ -132,7 +128,6 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
  const [draft,setDraft]=useState(null);
  const [review,setReview]=useState(null);
  const [customerLink,setCustomerLink]=useWorkspaceState('customerLink','');
- const [phone,setPhone]=useWorkspaceState('phone','');
  const [linkBusy,setLinkBusy]=useState(false);
  const [obsReviewedRequest,setObsReviewedRequest]=useState(null);
  const [linkError,setLinkError]=useState('');
@@ -202,7 +197,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
   const query=number.trim();
   if(!/^[1-9]\d{0,11}$/.test(query)){setError('Informe um número de pedido válido.');return;}
   const seq=++querySequence.current;
-  setPhone('');setDeliverySelection(null);setOrder(null);setStatus(null);setRequest(null);setDraft(null);setReview(null);setCustomerLink('');setEvidence(null);setSignedPdf(null);setHandoff(null);setLinkError('');setError('');setLoadingError('');
+  setDeliverySelection(null);setOrder(null);setStatus(null);setRequest(null);setDraft(null);setReview(null);setCustomerLink('');setEvidence(null);setSignedPdf(null);setHandoff(null);setLinkError('');setError('');setLoadingError('');
   setElapsed(0);startedAt.current=Date.now();
   setLoadingPhase('enviando');setWorking(true);
   try{
@@ -418,8 +413,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
      <label className="w-full flex flex-col gap-1 text-sm font-medium">Link do cliente<input className="w-full border rounded px-3 py-2 font-mono text-xs" readOnly value={customerLink} onFocus={e=>e.target.select()}/></label>
      <p className="w-full text-sm text-slate-600">Válido até {new Date(status.latestLink.expiresAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</p>
      <button className="border rounded px-3 py-2" onClick={()=>navigator.clipboard.writeText(customerLink).catch(()=>setLinkError('Não foi possível copiar o link.'))}>Copiar link</button>
-     <label className="flex flex-col text-sm gap-1">WhatsApp do cliente (DDD + número)<input type="tel" autoComplete="off" className="border rounded px-3 py-2" placeholder="(18) 99999-9999" value={phone} maxLength={24} onChange={e=>setPhone(e.target.value)}/></label>
-     <button disabled={!whatsappNumber(phone)} className="border rounded px-3 py-2 disabled:opacity-50 self-end" onClick={()=>window.open('https://wa.me/'+whatsappNumber(phone)+'?text='+encodeURIComponent('Confira e assine seu pedido DRAFER: '+customerLink),'_blank','noopener,noreferrer')}>WhatsApp</button>
+     {customerLink&&<CustomerWhatsApp key={customerLink} order={order.pedidoCompleto} link={customerLink}/>}
     </div>}
     <button disabled={linkBusy||!status?.orderId} onClick={verifyEvidence} className="inline-flex items-center justify-center gap-2 rounded-md bg-blue-700 px-5 py-3 font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed mr-2 mb-2"><ShieldCheck size={19} aria-hidden="true"/>Verificar assinatura</button>
     {evidence&&<p>{evidence.signed?(evidence.signatureIntegrity?'Assinatura verificada: '+field(evidence.signerName):'Integridade não confirmada'):'Aguardando assinatura'}</p>}

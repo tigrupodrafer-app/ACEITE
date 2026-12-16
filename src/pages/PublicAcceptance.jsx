@@ -94,13 +94,13 @@ export default function PublicAcceptance() {
                 ['Empresa',result.order.mirror.company.name],['Telefone da empresa',result.order.mirror.company.phone],
                 ['Pedido nº',result.order.mirror.order.number],['Tipo de venda',result.order.mirror.order.saleType],
                 ['Emissão',formatDate(result.order.mirror.order.date)],['Previsão de entrega',formatDate(result.order.mirror.order.deliveryDate)],
-                ['Vendedor',result.order.mirror.order.seller],['Condição de pagamento',result.order.mirror.order.payment],
+                ['Vendedor',result.order.mirror.order.seller],['Forma de pagamento',result.order.mirror.order.payment,true],
                 ['Cliente',result.order.mirror.client.name],['Código do cliente',result.order.mirror.client.code],
                 ['CPF/CNPJ',result.order.mirror.client.document],['Telefone do cliente',result.order.mirror.client.phone],
                 ['Endereço',result.order.mirror.client.address],['Cidade',result.order.mirror.client.city],
                 ['Estado',result.order.mirror.client.state],['CEP',result.order.mirror.client.zip],
-                ['Local de entrega',result.order.mirror.order.deliveryAddress],['Observações',result.order.mirror.order.notes]
-              ].map(([label,value])=><p key={label}><strong>{label}:</strong> {value || 'Não informado no SIC'}</p>)}
+                ['Local de entrega',result.order.mirror.order.deliveryAddress,true],['Observações',result.order.mirror.order.notes]
+              ].map(([label,value,highlight])=><p key={label} className={highlight?'font-semibold text-red-800':undefined}><strong>{label}:</strong> {value || 'Não informado no SIC'}</p>)}
             </div>
             <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm border-collapse">
               <thead><tr className="border-b bg-slate-50">{['Código','Descrição','Unidade','Quantidade','Peças','Peso (kg)',result.order.mirror.installments?'Valor unitário / peça':'Valor unitário','Total'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead>
