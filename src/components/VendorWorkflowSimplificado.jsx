@@ -119,7 +119,7 @@ function useWorkspaceState(key,initial){
  return [Object.prototype.hasOwnProperty.call(workspace,key)?workspace[key]:initial,
   next=>setWorkspace(prev=>({...prev,[key]:typeof next==='function'?next(Object.prototype.hasOwnProperty.call(prev,key)?prev[key]:initial):next}))];
 }
-export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
+export default function VendorWorkflow({initialNumber='',resetOnMount=false,reissueMode=null}){
  const {setWorkspace}=useContext(WorkspaceContext);
  useEffect(()=>{if(resetOnMount)setWorkspace({number:initialNumber});},[]);
  const [number,setNumber]=useWorkspaceState('number','');
@@ -366,6 +366,13 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
    elapsed={elapsed} error={loadingError} onClose={closeError}/>
   <div className="bg-white p-5 border rounded-lg space-y-3 print:hidden">
    <h2 className="font-bold text-xl">Consultar pedido e gerar aceite</h2>
+   {reissueMode&&number===initialNumber&&!customerLink&&status?.state!=='assinado'&&
+    <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950">
+     <strong>{reissueMode==='substituicao'?'Termo anterior cancelado.':'Pedido pronto para nova consulta.'}</strong>
+     <p>{order
+      ? 'Confira os dados do pedido e clique em Gerar link do cliente para emitir o novo termo.'
+      : 'Clique em Consultar para buscar o pedido no SIC e preparar o novo termo.'}</p>
+    </div>}
    <form onSubmit={consult} className="flex flex-wrap gap-2">
     <input className="border rounded px-3 py-2 flex-1 min-w-[170px]" inputMode="numeric" placeholder="Número do pedido SIC" value={number} onChange={e=>setNumber(e.target.value)} aria-label="Número do pedido"/>
     <button disabled={linkBusy||working||Boolean(loadingPhase&&loadingPhase!=='erro')} type="submit" className="flex gap-2 items-center bg-slate-900 text-white px-5 py-2 rounded disabled:opacity-50">
