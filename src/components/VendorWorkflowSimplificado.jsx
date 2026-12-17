@@ -155,6 +155,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false,reis
  const [elapsed,setElapsed]=useState(0);
  const startedAt=useRef(Date.now());
  const querySequence=useRef(0);
+ const replacementQueryStarted=useRef(false);
  const isWaitingForSic=['pending','processing'].includes(request?.status);
  useEffect(()=>{
   if(!loadingPhase||loadingPhase==='erro')return;
@@ -191,11 +192,10 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false,reis
   await refreshStatus(String(result.pedidoCompleto.numero||number));
   if(seq===querySequence.current){setLoadingPhase(null);setWorking(false);}
  };
- async function consult(e){
-  e.preventDefault();
-  if(linkBusy)return;
-  if(loadingPhase&&loadingPhase!=='erro')return;
-  const query=number.trim();
+ async function consult(event, orderNumber=number){
+  event?.preventDefault();
+  if(event&&(linkBusy||(loadingPhase&&loadingPhase!=='erro')))return;
+  const query=orderNumber.trim();
   if(!/^[1-9]\d{0,11}$/.test(query)){setError('Informe um número de pedido válido.');return;}
   const seq=++querySequence.current;
   setDeliverySelection(null);setOrder(null);setStatus(null);setRequest(null);setDraft(null);setReview(null);setCustomerLink('');setEvidence(null);setSignedPdf(null);setHandoff(null);setLinkError('');setError('');setLoadingError('');
@@ -217,6 +217,11 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false,reis
   }catch(e){if(seq===querySequence.current)failLoad(e.message||'Falha ao iniciar consulta SIC');}
   finally{if(seq===querySequence.current)setWorking(false);}
  }
+ useEffect(()=>{
+  if(reissueMode!=='substituicao'||!initialNumber||replacementQueryStarted.current)return;
+  replacementQueryStarted.current=true;
+  void consult(null,initialNumber);
+ },[reissueMode,initialNumber]);
  useEffect(()=>{
   if(!request?.requestId||!isWaitingForSic)return;
   const seq=querySequence.current;
@@ -371,7 +376,9 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false,reis
      <strong>{reissueMode==='substituicao'?'Termo anterior cancelado.':'Pedido pronto para nova consulta.'}</strong>
      <p>{order
       ? 'Confira os dados do pedido e clique em Gerar link do cliente para emitir o novo termo.'
-      : 'Clique em Consultar para buscar o pedido no SIC e preparar o novo termo.'}</p>
+      : reissueMode==='substituicao'&&loadingPhase!=='erro'
+       ? 'Consultando o pedido no SIC para preparar o novo termo.'
+       : 'Clique em Consultar para buscar o pedido no SIC e preparar o novo termo.'}</p>
     </div>}
    <form onSubmit={consult} className="flex flex-wrap gap-2">
     <input className="border rounded px-3 py-2 flex-1 min-w-[170px]" inputMode="numeric" placeholder="Número do pedido SIC" value={number} onChange={e=>setNumber(e.target.value)} aria-label="Número do pedido"/>
