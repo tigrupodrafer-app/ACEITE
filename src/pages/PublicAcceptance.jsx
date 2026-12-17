@@ -94,7 +94,7 @@ export default function PublicAcceptance() {
               {[
                 ['Empresa',result.order.mirror.company.name],['Telefone da empresa',result.order.mirror.company.phone],
                 ['Pedido nº',result.order.mirror.order.number],['Tipo de venda',result.order.mirror.order.saleType],
-                ['Emissão',formatDate(result.order.mirror.order.date)],['Previsão de entrega',formatDate(result.order.mirror.order.deliveryDate)],
+                ['Emissão',formatDate(result.order.mirror.order.date)],['Previsão de entrega',formatDate(result.order.mirror.order.deliveryDate),true],
                 ['Vendedor',result.order.mirror.order.seller],['Forma de pagamento',result.order.mirror.order.payment,true],
                 ['Cliente',result.order.mirror.client.name],['Código do cliente',result.order.mirror.client.code],
                 ['CPF/CNPJ',result.order.mirror.client.document],['Telefone do cliente',result.order.mirror.client.phone],

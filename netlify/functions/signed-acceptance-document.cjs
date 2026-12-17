@@ -59,7 +59,11 @@ function buildPdf(order,a,signature,legal,legalHash){
  const value=(formatter,n)=>n==null?'Não informado':formatter.format(n);
  add('Cliente: '+order.client_name);
  add('Documento do cliente: '+(p.cliente?.cnpj||p.cliente?.cpf||p.cliente?.cnpjCpf));
- add('Emissão: '+p.dataPedido+' | Entrega prevista: '+p.dataEntrega);
+ add('Emissão: '+p.dataPedido);
+ const deliveryDate=mirror?mirror.order.deliveryDate:p.dataEntrega;
+ const formattedDeliveryDate=/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate||'')
+  ? deliveryDate.split('-').reverse().join('/') : deliveryDate;
+ add('Previsão de entrega: '+clean(formattedDeliveryDate),true,true);
  add('Vendedor: '+(p.vendedor||p.codigoVendedor));
  add('Forma de pagamento: '+clean(mirror?mirror.order.payment:(p.condicaoPagamento||p.condicoesPagamento||p.codigoCondicaoPagamentoCadastral)),true,true);
  add('Local de entrega: '+clean(mirror?mirror.order.deliveryAddress:(p.localEntrega||p.enderecoEntrega)),true,true);
