@@ -48,4 +48,15 @@ function deliveryForMirror(order, selection, requestId) {
     'Aguardando seleção do endereço';
 }
 
-module.exports = {resolveSicDelivery, resolvePrincipalDelivery, formatDeliveryAddress, deliveryForMirror};
+function deliveryForLegacyMirror(result, selection) {
+  const order = result.pedidoCompleto;
+  const selected = selection?.origem === 'ARQCADEND'
+    ? (result.enderecosEntrega || []).find(address =>
+      address.origem === 'ARQCADEND' && address.ativo === true &&
+      Number(address.sequencia) === Number(selection.sequencia))
+    : selection?.origem === 'ARQCAD' ? result.enderecoCadastralEntrega : null;
+  return (selected && formatDeliveryAddress({...selected, logradouro: selected.endereco})) ||
+    order.localEntrega || order.enderecoEntrega;
+}
+
+module.exports = {deliveryForLegacyMirror, resolveSicDelivery, resolvePrincipalDelivery, formatDeliveryAddress, deliveryForMirror};
