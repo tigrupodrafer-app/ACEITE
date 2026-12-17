@@ -48,7 +48,7 @@ function ItemTable({items,isV2}){
  </table></div></div>;
 }
 function LabelValue({label,value}){return <div className="min-w-0"><strong>{label}:</strong> {field(value)}</div>}
-function PrintedOrder({order,items,isV2,deliverySelection,requestId,legacyDeliveryAddress}){
+function PrintedOrder({order,items,isV2,deliverySelection,requestId}){
  const c=order.cliente||{}, totals=order.valores||{},summary=totalsForPrint(items);
  const seller=order.vendedor||order.codigoVendedor;
  const payment=order.condicaoPagamento||order.condicoesPagamento;
@@ -71,7 +71,7 @@ function PrintedOrder({order,items,isV2,deliverySelection,requestId,legacyDelive
    <div className="grid md:grid-cols-3 gap-2"><LabelValue label="CNPJ" value={c.cnpj||c.cpf||c.cnpjCpf||order.cnpjCpf}/><LabelValue label="Comprador" value={c.comprador||order.comprador}/><LabelValue label="Email" value={c.email||order.emailCliente}/></div>
    <div className="grid md:grid-cols-4 gap-2"><LabelValue label="Endereço" value={[c.endereco||order.endereco,c.numeroEndereco].filter(Boolean).join(', ')}/><LabelValue label="Cidade" value={c.cidade||order.cidade}/><LabelValue label="Estado" value={c.estado||order.estado}/><LabelValue label="Bairro / CEP" value={[c.bairro||order.bairro,c.cep||order.cep].filter(Boolean).join(' / ')}/></div>
    <div className="grid md:grid-cols-2 gap-2"><LabelValue label="Forma cobrança" value={isV2?(order.tipoCobranca||order.formaCobranca||order.formaPagamento):(order.formaCobranca||order.formaPagamento)}/><LabelValue label={paymentKnown?"Cond. Pagto":"Cód. condição cadastral"} value={paymentKnown?payment:order.codigoCondicaoPagamentoCadastral}/></div>
-   <LabelValue label="Local de Entrega" value={isV2?linkedDelivery.deliveryForMirror(order,deliverySelection,requestId):legacyDeliveryAddress}/>
+   <LabelValue label="Local de Entrega" value={isV2?linkedDelivery.deliveryForMirror(order,deliverySelection,requestId):(order.localEntrega||order.enderecoEntrega)}/>
    <LabelValue label="Obs" value={isV2?(typeof order.observacoes==='string'?order.observacoes:(order.observacoes?.texto||'Sem texto retornado — conferir observações')):(order.observacoes||order.obs)}/>
   </div>
   <div className="p-2 pt-5 sm:pt-20 min-h-[220px] sm:min-h-[360px] print:pt-4 print:min-h-0"><ItemTable items={items} isV2={isV2}/></div>
@@ -387,7 +387,7 @@ export default function VendorWorkflow(){
   </div>
   {order&&<>
    <div id="drafer-print-document" className="print:block">
-   <PrintedOrder legacyDeliveryAddress={!isV2Order?linkedDelivery.deliveryForLegacyMirror(order,deliverySelection):undefined} order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true} deliverySelection={deliverySelection} requestId={request?.requestId}/>
+   <PrintedOrder order={order.pedidoCompleto} items={items} isV2={order.validacao?.financeiroV2===true} deliverySelection={deliverySelection} requestId={request?.requestId}/>
    {!totalsForPrint(items).weightComplete&&<p role="status" className="print:hidden bg-amber-50 border border-amber-200 rounded p-3 text-sm text-amber-900">Há itens sem unidade de peso homologada. O total em KG não inclui produtos contabilizados apenas em unidades; confira o relatório SIC antes da emissão.</p>}
    <div className="print:hidden bg-white border rounded p-4 space-y-3">
     <h3 className="font-bold">Conferência antes de gerar aceite</h3>

@@ -43,20 +43,9 @@ function deliveryForMirror(order, selection, requestId) {
   const linked = resolveSicDelivery(resolution);
   const selected = requestId && selection?.origem === 'V2' && selection.requestId === requestId
     ? resolution?.candidatos?.[selection.candidateIndex]?.dados : null;
-  return formatDeliveryAddress(linked?.address ?? selected) ||
+  return formatDeliveryAddress(linked?.address ?? selected ?? resolvePrincipalDelivery(resolution)?.address) ||
     [order.localEntrega, order.enderecoEntrega].find(value => typeof value === 'string' && value.trim()) ||
     'Aguardando seleção do endereço';
 }
 
-function deliveryForLegacyMirror(result, selection) {
-  const order = result.pedidoCompleto;
-  const selected = selection?.origem === 'ARQCADEND'
-    ? (result.enderecosEntrega || []).find(address =>
-      address.origem === 'ARQCADEND' && address.ativo === true &&
-      Number(address.sequencia) === Number(selection.sequencia))
-    : selection?.origem === 'ARQCAD' ? result.enderecoCadastralEntrega : null;
-  return (selected && formatDeliveryAddress({...selected, logradouro: selected.endereco})) ||
-    order.localEntrega || order.enderecoEntrega;
-}
-
-module.exports = {deliveryForLegacyMirror, resolveSicDelivery, resolvePrincipalDelivery, formatDeliveryAddress, deliveryForMirror};
+module.exports = {resolveSicDelivery, resolvePrincipalDelivery, formatDeliveryAddress, deliveryForMirror};
