@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import SignatureCapture from '@/components/SignatureCapture';
 import legacyLegal from '@/lib/legalTermLegacy.json';
-import { AlertTriangle, ChevronDown, ChevronUp, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, FileText, Loader2 } from 'lucide-react';
 
 
 
@@ -135,8 +135,9 @@ export default function PublicAcceptance() {
         </section>}
         {result.order && <section className="mt-6 border-t pt-4 space-y-3">
           <h2 className="font-semibold text-lg">Declarações de conferência e aceite</h2>
-          {receipt ? <div role="status" className="bg-green-50 border border-green-300 rounded p-4">
-            <strong>Aceite registrado.</strong>
+          {receipt ? <div role="status" className="flex items-center gap-3 rounded-lg bg-green-700 px-4 py-4 text-white">
+            <CheckCircle2 aria-hidden="true" className="h-6 w-6 shrink-0" />
+            <strong className="text-lg font-bold">Aceite registrado.</strong>
           </div> : <form onSubmit={submitAcceptance} className="space-y-3">
           {legalTerm.consent.map((text,i)=><label key={i} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1" checked={consents[i]} onChange={event=>setConsents(old=>old.map((v,j)=>j===i?event.target.checked:v))}/><span>{text}</span></label>)} 
             <label className="block text-sm font-medium" htmlFor="signer-name">Nome completo de quem assina</label>
