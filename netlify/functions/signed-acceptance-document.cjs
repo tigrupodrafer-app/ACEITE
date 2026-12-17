@@ -42,12 +42,15 @@ function buildPdf(order,a,signature,legal,legalHash){
  let y=20;const margin=16;
  const clean=v=>String(v??'Não informado').normalize('NFC')
   .replace(/[\x00-\x1f]/g,' ');
- const add=(value,bold=false)=>{
+ const add=(value,bold=false,highlight=false)=>{
   pdf.setFont('helvetica',bold?'bold':'normal');pdf.setFontSize(bold?11:9);
   for(const line of pdf.splitTextToSize(clean(value),width-2*margin)){
    if(y>height-22){pdf.addPage();y=20;}
+   if(highlight)pdf.setTextColor(153,27,27);
    pdf.text(line,margin,y);y+=bold?6:5;
-  }y+=2;
+  }
+  if(highlight)pdf.setTextColor(0,0,0);
+  y+=2;
  };
  add('DRAFER - COMPROVANTE DE ACEITE ELETRÔNICO',true);
  add('Pedido SIC: '+order.order_number+' | Empresa: '+(p.nomeEmpresa||p.razaoSocialEmpresa||order.sic_company_id),true);
@@ -58,8 +61,8 @@ function buildPdf(order,a,signature,legal,legalHash){
  add('Documento do cliente: '+(p.cliente?.cnpj||p.cliente?.cpf||p.cliente?.cnpjCpf));
  add('Emissão: '+p.dataPedido+' | Entrega prevista: '+p.dataEntrega);
  add('Vendedor: '+(p.vendedor||p.codigoVendedor));
- add('Condição de pagamento: '+(mirror?mirror.order.payment:(p.condicaoPagamento||p.condicoesPagamento||p.codigoCondicaoPagamentoCadastral)));
- add('Local de entrega: '+(mirror?mirror.order.deliveryAddress:(p.localEntrega||p.enderecoEntrega)));
+ add('Forma de pagamento: '+clean(mirror?mirror.order.payment:(p.condicaoPagamento||p.condicoesPagamento||p.codigoCondicaoPagamentoCadastral)),true,true);
+ add('Local de entrega: '+clean(mirror?mirror.order.deliveryAddress:(p.localEntrega||p.enderecoEntrega)),true,true);
  add('Itens do pedido',true);
  for(const [i,item] of items.entries()){
   if(mirror){
