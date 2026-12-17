@@ -1,5 +1,6 @@
 import React,{useEffect,useState,useRef} from 'react';
 import OrderLoadingModal from '@/components/OrderLoadingModal';
+import CopyAcceptanceLink from '@/components/order/CopyAcceptanceLink';
 import CustomerWhatsApp from '@/components/order/CustomerWhatsApp';
 import SeletorEnderecoEntrega from '@/components/order/SeletorEnderecoEntrega';
 import { LEGAL_SECTIONS, LEGAL_CONSENT, LEGAL_TITLE } from '@/lib/legalTermRevised';
@@ -8,7 +9,7 @@ import linkedDelivery from '@/lib/sicLinkedDelivery.cjs';
 import printCalc from '@/lib/sicPrintTotals.cjs';
 const {totalsForPrint,itemWeight}=printCalc;
 import {apiGet,apiPost,apiDownloadPdf} from '@/lib/apiClient';
-import {Search,Loader2,Printer,RefreshCw,FileText,LockKeyhole,Copy,ShieldCheck} from 'lucide-react';
+import {Search,Loader2,Printer,RefreshCw,FileText,LockKeyhole,ShieldCheck} from 'lucide-react';
 
 const brl=v=>v===null||v===undefined||v===''?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const num=(v,precision=3)=>v===null||v===undefined||v===''?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:precision});
@@ -448,7 +449,7 @@ export default function VendorWorkflow(){
       {linkBusy?'Processando...':status?.state==='link_ativo'?'Recuperar link do cliente':'Gerar link do cliente'}
      </button>}
       {!isV2Order&&<button type="button" disabled={linkBusy||order.validacao?.financeiroV2===true||!status?.orderId||status?.state==='assinado'} onClick={issueLink} className="bg-slate-900 text-white disabled:bg-slate-300 disabled:text-slate-600 rounded px-4 py-2 inline-flex gap-2 items-center"><FileText className="w-4 h-4"/>Gerar link do cliente</button>}
-      <button type="button" disabled={!customerLink} onClick={()=>navigator.clipboard.writeText(customerLink).catch(()=>setLinkError('Não foi possível copiar o link.'))} className="border rounded px-4 py-2 inline-flex gap-2 items-center disabled:opacity-50"><Copy className="w-4 h-4"/>Copiar link</button>
+      <CopyAcceptanceLink key={customerLink} link={customerLink} onError={setLinkError}/>
       {customerLink&&<CustomerWhatsApp key={customerLink} order={order.pedidoCompleto} link={customerLink}/>}
       <button type="button" disabled={linkBusy||!status?.orderId} onClick={verifyEvidence} className="border rounded px-4 py-2 inline-flex gap-2 items-center disabled:opacity-50"><ShieldCheck className="w-4 h-4"/>Conferir assinatura</button>
      </div>

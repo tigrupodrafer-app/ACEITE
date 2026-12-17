@@ -1,5 +1,6 @@
 import React,{useEffect,useState,useRef,useContext,createContext} from 'react';
 import OrderLoadingModal from '@/components/OrderLoadingModal';
+import CopyAcceptanceLink from '@/components/order/CopyAcceptanceLink';
 import CustomerWhatsApp from '@/components/order/CustomerWhatsApp';
 import SeletorEnderecoEntrega from '@/components/order/SeletorEnderecoEntrega';
 import { LEGAL_SECTIONS, LEGAL_CONSENT, LEGAL_TITLE } from '@/lib/legalTermRevised';
@@ -8,7 +9,7 @@ import linkedDelivery from '@/lib/sicLinkedDelivery.cjs';
 import printCalc from '@/lib/sicPrintTotals.cjs';
 const {totalsForPrint,itemWeight}=printCalc;
 import {apiGet,apiPost,apiDownloadPdf} from '@/lib/apiClient';
-import {Search,Loader2,Printer,RefreshCw,FileText,LockKeyhole,Copy,MessageCircle,ShieldCheck} from 'lucide-react';
+import {Search,Loader2,Printer,RefreshCw,FileText,LockKeyhole,MessageCircle,ShieldCheck} from 'lucide-react';
 
 const brl=v=>v===null||v===undefined||v===''?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const num=(v,precision=3)=>v===null||v===undefined||v===''?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:precision});
@@ -412,7 +413,7 @@ export default function VendorWorkflow({initialNumber='',resetOnMount=false}){
     {customerLink&&status?.state==='link_ativo'&&Date.parse(status.latestLink?.expiresAt)>Date.now()&&<div className="flex flex-wrap gap-2">
      <label className="w-full flex flex-col gap-1 text-sm font-medium">Link do cliente<input className="w-full border rounded px-3 py-2 font-mono text-xs" readOnly value={customerLink} onFocus={e=>e.target.select()}/></label>
      <p className="w-full text-sm text-slate-600">Válido até {new Date(status.latestLink.expiresAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</p>
-     <button className="border rounded px-3 py-2" onClick={()=>navigator.clipboard.writeText(customerLink).catch(()=>setLinkError('Não foi possível copiar o link.'))}>Copiar link</button>
+     <CopyAcceptanceLink key={customerLink} link={customerLink} onError={setLinkError}/>
      {customerLink&&<CustomerWhatsApp key={customerLink} order={order.pedidoCompleto} link={customerLink}/>}
     </div>}
     <button disabled={linkBusy||!status?.orderId} onClick={verifyEvidence} className="inline-flex items-center justify-center gap-2 rounded-md bg-blue-700 px-5 py-3 font-semibold text-white shadow-sm hover:bg-blue-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed mr-2 mb-2"><ShieldCheck size={19} aria-hidden="true"/>Verificar assinatura</button>
