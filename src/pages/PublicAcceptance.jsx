@@ -134,13 +134,11 @@ export default function PublicAcceptance() {
             className="inline-block font-medium text-blue-700 underline">Abrir Central Técnica Drafer (nova aba)</a>
         </section>}
         {result.order && <section className="mt-6 border-t pt-4 space-y-3">
-          <h2 className="font-semibold text-lg">Declaração de conferência e aceite</h2>
-          {legalTerm.consent.map((text,i)=><label key={i} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1" checked={consents[i]} onChange={event=>setConsents(old=>old.map((v,j)=>j===i?event.target.checked:v))}/><span>{text}</span></label>)}
+          <h2 className="font-semibold text-lg">Declarações de conferência e aceite</h2>
           {receipt ? <div role="status" className="bg-green-50 border border-green-300 rounded p-4">
-            <strong>Aceite registrado.</strong><p>Protocolo: {receipt.acceptanceId}</p>
-            <p>Data/hora: {new Date(receipt.acceptedAt).toLocaleString('pt-BR')}</p>
-            <p>O vendedor deverá conferir o comprovante antes de encaminhar o pedido à produção.</p>
+            <strong>Aceite registrado.</strong>
           </div> : <form onSubmit={submitAcceptance} className="space-y-3">
+          {legalTerm.consent.map((text,i)=><label key={i} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1" checked={consents[i]} onChange={event=>setConsents(old=>old.map((v,j)=>j===i?event.target.checked:v))}/><span>{text}</span></label>)} 
             <label className="block text-sm font-medium" htmlFor="signer-name">Nome completo de quem assina</label>
             <input id="signer-name" className="w-full border rounded p-2" maxLength={160} autoComplete="name"
               value={signerName} onChange={event=>setSignerName(event.target.value)} />
@@ -155,7 +153,7 @@ export default function PublicAcceptance() {
             </button>
           </form>}
         </section>}
-        {result.order && <div className="bg-amber-50 border border-amber-200 p-4 mt-6 rounded flex gap-3 text-amber-900">
+        {result.order && !receipt && <div className="bg-amber-50 border border-amber-200 p-4 mt-6 rounded flex gap-3 text-amber-900">
           <AlertTriangle className="shrink-0 w-6 h-6" />
           <p>Confira todos os dados antes de assinar. Divergências devem ser comunicadas ao vendedor antes do aceite.</p>
         </div>}
